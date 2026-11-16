@@ -170,13 +170,13 @@ public partial class MainViewModel
 
     [RelayCommand] void ToggleTree() => ShowTree = !ShowTree;
     /// <summary>Most rows "Expand all" will open at once; beyond that the rest stay closed so the window stays responsive.</summary>
-    public const int ExpandAllBudget = 3000;
+    public const int ExpandAllBudget = 1000;
     [RelayCommand]
     void ExpandAll()
     {
         var budget = ExpandAllBudget;
         foreach (var n in RequestTree.Concat(ResponseTree)) n.SetExpanded(true, ref budget);
-        if (budget <= 0) _ = ShowToast("Opened the first few thousand rows. Open the rest row by row, or save the body to a file.");
+        if (budget <= 0) _ = ShowToast("Opened the first 1,000 rows. Open the rest row by row, or save the body to a file.");
     }
     [RelayCommand] void CollapseAll() { foreach (var n in RequestTree.Concat(ResponseTree)) { n.SetExpanded(false); n.IsExpanded = true; } }
 }

@@ -775,6 +775,7 @@ public class UiTests
         sw.Restart();
         vm.ExpandAllCommand.Execute(null);                                      // must not try to open 70,000 rows
         Dispatcher.UIThread.RunJobs();
+        Console.WriteLine($"expand all: {sw.ElapsedMilliseconds} ms");
         Assert.True(sw.ElapsedMilliseconds < 3000, $"expand all took {sw.ElapsedMilliseconds} ms");
         vm.CollapseAllCommand.Execute(null);
 
