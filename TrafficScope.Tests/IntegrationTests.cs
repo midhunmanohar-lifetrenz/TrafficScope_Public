@@ -52,7 +52,8 @@ public sealed class LocalServer : IDisposable
 [Collection("proxy")]
 public class IntegrationTests : IDisposable
 {
-    const string Curl = "/usr/bin/curl";
+    // curl ships with macOS and with Windows 10 and later, at different places.
+    static readonly string Curl = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "curl.exe") : "/usr/bin/curl";
     readonly string _dir = Path.Combine(Path.GetTempPath(), "ts-int-" + Guid.NewGuid().ToString("N")[..6]);
     readonly ProxyEngine _e;
     readonly LocalServer _srv = new();

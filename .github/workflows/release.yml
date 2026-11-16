@@ -2,13 +2,16 @@ name: release
 
 # Push a tag such as v0.3.0 to build the dmg, Setup.exe and portable zip,
 # smoke-test the installer on a real Windows machine, and publish a GitHub release.
+# A push to main only runs the tests on Windows; nothing is built or published.
 on:
   push:
     tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 
 jobs:
   build:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest   # Apple Silicon runner; also cross-builds the Windows files
     steps:
       - uses: actions/checkout@v4
