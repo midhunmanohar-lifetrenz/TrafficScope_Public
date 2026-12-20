@@ -39,7 +39,7 @@
   <DockPanel>
     <!-- top app bar -->
     <Border DockPanel.Dock="Top" Padding="16,10,16,8">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
         <Image Grid.Column="0" Source="avares://TrafficScope/Resources/AppIcon.png" Width="30" Height="30" />
         <TextBlock Grid.Column="1" Text="TrafficScope" FontSize="18" VerticalAlignment="Center" Margin="2,0,20,0" />
         <TextBox Grid.Column="2" x:Name="SearchBox" Classes="search big" Text="{Binding FilterText}" MaxWidth="720" HorizontalAlignment="Stretch"
@@ -61,7 +61,11 @@
           <Button x:Name="SettingsButton" Classes="bar" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="Settings: decrypt-only hosts, slow network, theme, Postman"><Path Data="{StaticResource SettingsIcon}" /></Button>
           <Button x:Name="ResetButton" Classes="bar" Command="{Binding ResetAllCommand}" ToolTip.Tip="Reset all (keeps favourites and selected apps)"><Path Data="{StaticResource ResetIcon}" /></Button>
         </StackPanel>
-        <Button Grid.Column="5" x:Name="RecordButton" Classes="primary" Classes.stop="{Binding IsCapturing}" Command="{Binding ToggleCaptureCommand}"
+        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" ToolTip.Tip="{Binding AutoStopTip}" Margin="4,0,0,0">
+          <TextBlock Text="Auto-stop" Classes="caption" FontSize="12" VerticalAlignment="Center" />
+          <ToggleSwitch x:Name="AutoStopSwitch" Classes="small" IsChecked="{Binding AutoStop}" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button Grid.Column="6" x:Name="RecordButton" Classes="primary" Classes.stop="{Binding IsCapturing}" Command="{Binding ToggleCaptureCommand}"
                 MinWidth="110" HorizontalContentAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="Start or stop recording the selected apps">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Ellipse Width="8" Height="8" Fill="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
@@ -154,6 +158,7 @@
             <ContextMenu>
               <MenuItem Header="Copy URL" Command="{Binding CopyUrlCommand}" />
               <MenuItem Header="Copy as cURL" Command="{Binding CopyCurlCommand}" />
+              <MenuItem Header="Download response as CSV…" Command="{Binding DownloadResponseCsvFromListCommand}" />
               <MenuItem Header="Copy as Python" Command="{Binding CopyCodeCommand}" CommandParameter="Python" />
               <MenuItem Header="Copy as JavaScript" Command="{Binding CopyCodeCommand}" CommandParameter="JavaScript" />
               <MenuItem Header="Copy as C#" Command="{Binding CopyCodeCommand}" CommandParameter="C#" />
@@ -247,26 +252,30 @@
           <TabControl x:Name="Inspector" Classes="sheet" Padding="0,8,0,0">
             <TabItem Header="Body">
               <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,*">
-                <Grid Grid.Row="0" Grid.Column="0" ColumnDefinitions="*,Auto,Auto" Margin="2,0,0,4">
+                <Grid Grid.Row="0" Grid.Column="0" ColumnDefinitions="*,Auto,Auto,Auto" Margin="2,0,0,4">
                   <TextBlock Text="Request" Classes="caption" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" x:Name="SaveRequestBodyButton" Classes="icon" Command="{Binding SaveRequestBodyCommand}" IsVisible="{Binding CanSaveRequestBody}" ToolTip.Tip="Save the full request body to a file"><Path Classes="save" /></Button>
-                  <Button Grid.Column="2" Classes="icon" Command="{Binding CopyRequestBodyCommand}" ToolTip.Tip="Copy request body"><Path Classes="copy" /></Button>
+                  <Button Grid.Column="1" x:Name="RequestCsvButton" Classes="icon" Command="{Binding DownloadRequestCsvCommand}" IsVisible="{Binding CanDownloadRequestCsv}"
+                          ToolTip.Tip="Download as CSV: choose a list and see a preview, then save a file that opens in Excel"><Path Classes="csv" /></Button>
+                  <Button Grid.Column="2" x:Name="SaveRequestBodyButton" Classes="icon" Command="{Binding SaveRequestBodyCommand}" IsVisible="{Binding CanSaveRequestBody}" ToolTip.Tip="Save the full request body to a file"><Path Classes="save" /></Button>
+                  <Button Grid.Column="3" Classes="icon" Command="{Binding CopyRequestBodyCommand}" ToolTip.Tip="Copy request body"><Path Classes="copy" /></Button>
                 </Grid>
                 <Border Grid.Row="1" Grid.Column="0" Classes="pane">
                   <Panel>
                     <TextBox Classes="mono" Text="{Binding RequestBodyText, Mode=OneWay}" IsVisible="{Binding RequestIsText}" />
-                    <TreeView ItemsSource="{Binding RequestTree}" IsVisible="{Binding RequestIsJson}" Classes="json" />
+                    <TreeView x:Name="RequestTreeView" ItemsSource="{Binding RequestTree}" IsVisible="{Binding RequestIsJson}" Classes="json" />
                   </Panel>
                 </Border>
-                <Grid Grid.Row="0" Grid.Column="2" ColumnDefinitions="*,Auto,Auto" Margin="2,0,0,4">
+                <Grid Grid.Row="0" Grid.Column="2" ColumnDefinitions="*,Auto,Auto,Auto" Margin="2,0,0,4">
                   <TextBlock Text="Response" Classes="caption" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" x:Name="SaveResponseBodyButton" Classes="icon" Command="{Binding SaveResponseBodyCommand}" IsVisible="{Binding CanSaveResponseBody}" ToolTip.Tip="Save the full response body to a file"><Path Classes="save" /></Button>
-                  <Button Grid.Column="2" Classes="icon" Command="{Binding CopyResponseBodyCommand}" ToolTip.Tip="Copy response body (large bodies are saved to a file instead)"><Path Classes="copy" /></Button>
+                  <Button Grid.Column="1" x:Name="ResponseCsvButton" Classes="icon" Command="{Binding DownloadResponseCsvCommand}" IsVisible="{Binding CanDownloadResponseCsv}"
+                          ToolTip.Tip="Download as CSV: choose a list and see a preview, then save a file that opens in Excel"><Path Classes="csv" /></Button>
+                  <Button Grid.Column="2" x:Name="SaveResponseBodyButton" Classes="icon" Command="{Binding SaveResponseBodyCommand}" IsVisible="{Binding CanSaveResponseBody}" ToolTip.Tip="Save the full response body to a file"><Path Classes="save" /></Button>
+                  <Button Grid.Column="3" Classes="icon" Command="{Binding CopyResponseBodyCommand}" ToolTip.Tip="Copy response body (large bodies are saved to a file instead)"><Path Classes="copy" /></Button>
                 </Grid>
                 <Border Grid.Row="1" Grid.Column="2" Classes="pane">
                   <Panel>
                     <TextBox Classes="mono" Text="{Binding ResponseBodyText, Mode=OneWay}" IsVisible="{Binding ResponseIsText}" />
-                    <TreeView ItemsSource="{Binding ResponseTree}" IsVisible="{Binding ResponseIsJson}" Classes="json" />
+                    <TreeView x:Name="ResponseTreeView" ItemsSource="{Binding ResponseTree}" IsVisible="{Binding ResponseIsJson}" Classes="json" />
                     <Image Source="{Binding ResponseImage}" IsVisible="{Binding HasResponseImage}" Stretch="Uniform" MaxHeight="280" Margin="10" />
                   </Panel>
                 </Border>
@@ -387,7 +396,13 @@
               Classes.error="{Binding NoticeIsError}" Width="20" Height="20" CornerRadius="10" Margin="12,12,10,12" VerticalAlignment="Top">
         <TextBlock Text="{Binding NoticeGlyph}" Foreground="{DynamicResource TsNoticeGlyph}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Border>
-      <TextBlock Grid.Column="2" Text="{Binding NoticeText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,12" FontSize="13" />
+      <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,12" Spacing="8">
+        <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" FontSize="13" />
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasNoticeFile}">
+          <Button x:Name="NoticeOpenButton" Classes="noticeaction" Content="Open" Command="{Binding OpenNoticeFileCommand}" />
+          <Button x:Name="NoticeRevealButton" Classes="noticeaction" Content="{Binding RevealLabel}" Command="{Binding RevealNoticeFileCommand}" />
+        </StackPanel>
+      </StackPanel>
       <Button Grid.Column="3" Classes="icon" Content="✕" Command="{Binding DismissNoticeCommand}" ToolTip.Tip="Dismiss"
               VerticalAlignment="Top" Margin="6,8,8,0" />
     </Grid>
@@ -398,6 +413,8 @@
     <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle"><Setter Property="Fill" Value="{DynamicResource TsChipOn}" /><Setter Property="Opacity" Value="1" /></Style>
     <Style Selector="DataGridRow:selected:pointerover /template/ Rectangle#BackgroundRectangle"><Setter Property="Fill" Value="{DynamicResource TsChipOn}" /><Setter Property="Opacity" Value="1" /></Style>
     <Style Selector="TreeView.json"><Setter Property="Padding" Value="4" /><Setter Property="Background" Value="Transparent" /></Style>
+    <!-- The tree has its own right-click menu (Download this list as CSV, Copy value); the text's built-in Copy menu would hide it. -->
+    <Style Selector="TreeView.json SelectableTextBlock"><Setter Property="ContextFlyout" Value="{x:Null}" /></Style>
     <Style Selector="TreeView.json TreeViewItem" x:DataType="vm:JsonNodeVm">
       <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
       <Setter Property="MinHeight" Value="22" /><Setter Property="Padding" Value="0" />
@@ -406,7 +423,7 @@
   <Window.DataTemplates>
     <TreeDataTemplate DataType="vm:JsonNodeVm" ItemsSource="{Binding Children}">
       <Panel>
-        <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsValue}">
+        <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsValue}" Background="Transparent">
           <SelectableTextBlock Text="{Binding Name}" Foreground="{DynamicResource TsKey}" FontFamily="Menlo,Consolas,monospace" FontSize="12" />
           <TextBlock Text=":" Classes="muted" FontSize="12" />
           <SelectableTextBlock Text="{Binding Value}" Classes="jv" Classes.str="{Binding IsString}" Classes.num="{Binding IsNumber}" Classes.bool="{Binding IsBool}" FontFamily="Menlo,Consolas,monospace" FontSize="12" />

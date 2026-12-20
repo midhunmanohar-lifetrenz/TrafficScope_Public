@@ -66,13 +66,16 @@ public partial class JsonNodeVm : ObservableObject
     readonly int _depth;
     readonly int _openDepth;
     readonly JsonNodeVm? _owner;      // set on a "show more" row: the list it belongs to
+    readonly IReadOnlyList<CsvPathSegment> _path;
     bool _built;
     int _shown;
 
     /// <param name="openDepth">Levels opened at the start: 3 for normal responses, 1 for large ones.</param>
-    public JsonNodeVm(JsonNodeInfo n, int depth, int openDepth = 3)
+    public JsonNodeVm(JsonNodeInfo n, int depth, int openDepth = 3, IReadOnlyList<CsvPathSegment>? path = null, bool isRequest = false)
     {
         _info = n; _depth = depth; _openDepth = openDepth;
+        _path = path ?? Array.Empty<CsvPathSegment>(); IsRequest = isRequest;
+        IsArray = n.Kind == "array";
         Name = n.Name; Value = n.Value;
         IsContainer = n.Kind is "object" or "array";
         IsString = n.Kind == "string"; IsNumber = n.Kind == "number"; IsBool = n.Kind == "bool";
@@ -83,11 +86,11 @@ public partial class JsonNodeVm : ObservableObject
         }
     }
 
-    JsonNodeVm() { Name = "…"; Value = ""; IsPlaceholder = true; }
+    JsonNodeVm() { Name = "…"; Value = ""; IsPlaceholder = true; _path = Array.Empty<CsvPathSegment>(); }
 
     JsonNodeVm(JsonNodeVm owner, int shown, int total)
     {
-        _owner = owner; IsMore = true; Value = "";
+        _owner = owner; IsMore = true; Value = ""; _path = Array.Empty<CsvPathSegment>();
         var next = Math.Min(PageSize, total - shown);
         Name = $"Show next {next}  ({shown:N0} of {total:N0} shown)";
     }
@@ -101,6 +104,20 @@ public partial class JsonNodeVm : ObservableObject
     public bool IsMore { get; }
     public bool IsPlaceholder { get; }
     public bool IsValue => !IsMore && !IsPlaceholder;
+    public bool IsArray { get; }
+    public bool IsRequest { get; }
+    /// <summary>Where this row sits in the body, for "Download this list as CSV".</summary>
+    public IReadOnlyList<CsvPathSegment> Path => _path;
+    public bool CanDownloadCsv => IsArray && TotalChildren > 0;
+
+    /// <summary>Set by the main view model; the tree only asks for a download or a copy.</summary>
+    public static Func<JsonNodeVm, Task>? CsvHandler { get; set; }
+    /// <summary>Copies a value, or for an object or list its JSON text.</summary>
+    public static Func<JsonNodeVm, Task>? CopyHandler { get; set; }
+    public string PlainValue => Value.Length >= 2 && IsString ? Value[1..^1] : Value;
+
+    [RelayCommand] Task DownloadCsv() => CanDownloadCsv && CsvHandler != null ? CsvHandler(this) : Task.CompletedTask;
+    [RelayCommand] Task CopyValue() => CopyHandler == null || !IsValue ? Task.CompletedTask : CopyHandler(this);
     public int TotalChildren => _info?.Children.Count ?? 0;
     public ObservableCollection<JsonNodeVm> Children { get; } = new();
     [ObservableProperty] bool _isExpanded;
@@ -120,7 +137,14 @@ public partial class JsonNodeVm : ObservableObject
         if (_info == null) return;
         if (Children.Count > 0 && Children[^1].IsMore) Children.RemoveAt(Children.Count - 1);
         var end = Math.Min(_shown + PageSize, _info.Children.Count);
-        for (; _shown < end; _shown++) Children.Add(new JsonNodeVm(_info.Children[_shown], _depth + 1, _openDepth));
+        for (; _shown < end; _shown++)
+        {
+            var name = _info.Children[_shown].Name;
+            var occurrence = 1;
+            if (_info.Kind != "array") for (var i = 0; i < _shown; i++) if (_info.Children[i].Name == name) occurrence++;
+            var seg = _info.Kind == "array" ? CsvPathSegment.At(_shown) : CsvPathSegment.Prop(name, occurrence);
+            Children.Add(new JsonNodeVm(_info.Children[_shown], _depth + 1, _openDepth, _path.Append(seg).ToArray(), IsRequest));
+        }
         if (_shown < _info.Children.Count) Children.Add(new JsonNodeVm(this, _shown, _info.Children.Count));
     }
 

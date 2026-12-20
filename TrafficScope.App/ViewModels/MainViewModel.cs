@@ -28,6 +28,8 @@ public interface IUiServices
     Task SetClipboardAsync(string text);
     Task<string?> PickSaveFileAsync(string suggestedName);
     Task<string?> PickOpenFileAsync();
+    /// <summary>Shows the Download as CSV window; true when the user pressed Download CSV.</summary>
+    Task<bool> ChooseCsvAsync(CsvExportVm model);
     Task EditAsync(EditModel model);
     Task<bool> OpenRulesAsync(AppSettings settings, int tab);
     void ShowCompare(Flow a, Flow b);
@@ -161,6 +163,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var d = new AppSettings();
         Settings.Theme = d.Theme; Settings.MaskSecrets = d.MaskSecrets; Settings.ShowTunnels = d.ShowTunnels; Settings.DelayMs = d.DelayMs;
         Settings.DecryptOnlyHosts = d.DecryptOnlyHosts; Settings.Mocks = d.Mocks; Settings.Breakpoints = d.Breakpoints; Settings.Maps = d.Maps;
+        Settings.AutoStopWhenIdle = d.AutoStopWhenIdle; Settings.AutoStopMinutes = d.AutoStopMinutes; OnPropertyChanged(nameof(AutoStop));
         Settings.PostmanWorkspaceId = d.PostmanWorkspaceId; Settings.PostmanWorkspaceName = d.PostmanWorkspaceName;
         Settings.PostmanCollection = d.PostmanCollection; Settings.PostmanUser = d.PostmanUser;
         try { PostmanSetup.DeleteKey(); } catch { }
@@ -178,6 +181,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _engine.FlowStarted += f => Dispatcher.UIThread.Post(() => AddFlow(f));
         _engine.FlowUpdated += f => Dispatcher.UIThread.Post(() => UpdateFlow(f));
         _engine.BreakpointHandler = OnBreakpoint;
+        JsonNodeVm.CsvHandler = DownloadNodeCsv;
+        JsonNodeVm.CopyHandler = CopyNode;
         RulesVm.RemoveCertificate = () => IsCapturing
             ? (false, "Press Stop first. Removing the certificate while recording would break the apps being recorded.")
             : CertificateService.Remove(_engine.RootCertificate!, FavoritesStore.DataDir);
@@ -250,8 +255,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowSetup)); OnPropertyChanged(nameof(CertButtonText)); OnPropertyChanged(nameof(CertButtonTip));
         OnPropertyChanged(nameof(StartHintText));
     }
-    partial void OnIsCapturingChanged(bool value) => OnPropertyChanged(nameof(RecordText));
-    partial void OnIsPausedChanged(bool value) { _engine.Paused = value; OnPropertyChanged(nameof(PauseText)); }
+    partial void OnIsCapturingChanged(bool value) { if (value) _lastActivity = Now(); OnPropertyChanged(nameof(RecordText)); }
+    partial void OnIsPausedChanged(bool value)
+    {
+        _engine.Paused = value;
+        _lastActivity = Now();   // the idle clock waits while paused and starts again on resume
+        OnPropertyChanged(nameof(PauseText));
+    }
+
+    /// <summary>"Copy value" in the JSON tree: a value as text, or an object or list as its JSON.</summary>
+    async Task CopyNode(JsonNodeVm node)
+    {
+        if (!node.IsContainer) { await Copy(node.PlainValue, "Value copied"); return; }
+        var f = Sel;
+        var body = node.IsRequest ? f?.RequestBody : f?.ResponseBody;
+        var json = await Task.Run(() => CsvExport.JsonAt(body, node.Path));
+        if (!ReferenceEquals(Sel, f) || json == null) return;
+        if (json.Length > Formatting.LargeBodyBytes) { Say($"This {(node.IsArray ? "list" : "object")} is too large to copy. Download it as CSV, or save the body to a file.", NoticeKind.Warning); return; }
+        await Copy(json, node.IsArray ? "List copied as JSON" : "Object copied as JSON");
+    }
     partial void OnShowInstalledChanged(bool value) { RebuildApps(); OnPropertyChanged(nameof(ShowRunningTab)); }
     public bool ShowRunningTab => !ShowInstalled;
     partial void OnAppSearchChanged(string value) => RebuildApps();
@@ -288,7 +310,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var apps = SelectedKeys().Length;
         FooterText = $"{(IsCapturing ? (IsPaused ? "Paused" : "Capturing") : "Not capturing")}  ·  {apps} app{(apps == 1 ? "" : "s")}  ·  {visible.Count} request{(visible.Count == 1 ? "" : "s")}  ·  {Formatting.Size(bytes)}"
             + (IsCapturing ? $"  ·  {_engine.IgnoredConnections} other-app connections ignored" : "")
-            + (DroppedFlows > 0 ? $"  ·  oldest {DroppedFlows} removed (keeps the latest {MaxFlows})" : "");
+            + (DroppedFlows > 0 ? $"  ·  oldest {DroppedFlows} removed (keeps the latest {MaxFlows})" : "")
+            + (AutoStopRemainingMinutes is { } left ? $"  ·  auto-stop in {left} min if idle" : "");
+        CheckAutoStop();
     }
 
     // ---------- apps ----------
@@ -362,6 +386,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // ---------- flows ----------
     public void AddFlow(Flow f)
     {
+        if (IsCapturing && f.Source.Length == 0) _lastActivity = Now();   // replays and opened files do not count as activity
         var vm = new FlowVm(f);
         _all.Add(vm);
         _byFlow[f] = vm;

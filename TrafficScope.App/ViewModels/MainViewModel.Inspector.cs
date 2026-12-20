@@ -13,7 +13,8 @@ public partial class MainViewModel
     // ---------- inspector ----------
     /// <summary>Everything about a request that takes real work to prepare. Built off the screen thread for large bodies.</summary>
     sealed record InspectorData(string RequestBody, string ResponseBody, string RequestRaw, string ResponseRaw,
-        string RequestHex, string ResponseHex, JsonNodeInfo? RequestTree, JsonNodeInfo? ResponseTree, bool Large);
+        string RequestHex, string ResponseHex, JsonNodeInfo? RequestTree, JsonNodeInfo? ResponseTree, bool Large,
+        List<CsvSource> RequestCsv, List<CsvSource> ResponseCsv);
 
     /// <summary>Bodies above this are prepared in the background so the window never freezes.</summary>
     public const int BackgroundLoadBytes = 256 * 1024;
@@ -41,7 +42,9 @@ public partial class MainViewModel
             Formatting.HexDump(f.ResponseBody) is { Length: > 0 } sh ? sh : f.ResponseBodyNote ?? "No response body",
             JsonTree.LooksLikeJson(f.RequestContentType, f.RequestBody) ? JsonTree.Build(f.RequestBody) : null,
             JsonTree.LooksLikeJson(f.ResponseContentType, f.ResponseBody) ? JsonTree.Build(f.ResponseBody) : null,
-            large);
+            large,
+            JsonTree.LooksLikeJson(f.RequestContentType, f.RequestBody) ? CsvExport.FindSources(f.RequestBody) : new(),
+            JsonTree.LooksLikeJson(f.ResponseContentType, f.ResponseBody) ? CsvExport.FindSources(f.ResponseBody) : new());
     }
 
     void LoadInspector()
@@ -49,6 +52,7 @@ public partial class MainViewModel
         var f = SelectedFlow?.Flow;
         var version = ++_inspectorVersion;
         RequestTree.Clear(); ResponseTree.Clear(); RequestHeaders.Clear(); ResponseHeaders.Clear();
+        _requestCsv = new(); _responseCsv = new(); NotifyCsv();
         QueryParams.Clear(); FormFields.Clear(); RequestCookies.Clear(); ResponseCookies.Clear(); TimingRows.Clear();
         ResponseImage = null; JwtText = "";
         InspectorLoading = false;
@@ -119,8 +123,93 @@ public partial class MainViewModel
         RequestTree.Clear(); ResponseTree.Clear();
         // Large responses open one level only; every list shows 100 rows at a time.
         var open = d.Large ? 1 : 3;
-        if (d.RequestTree != null) RequestTree.Add(new JsonNodeVm(d.RequestTree, 0, open));
+        if (d.RequestTree != null) RequestTree.Add(new JsonNodeVm(d.RequestTree, 0, open, isRequest: true));
         if (d.ResponseTree != null) ResponseTree.Add(new JsonNodeVm(d.ResponseTree, 0, open));
+        _requestCsv = d.RequestCsv; _responseCsv = d.ResponseCsv;
+        NotifyCsv();
+    }
+
+    // ---------- download as CSV ----------
+    /// <summary>Lists found in the selected request's bodies (largest first, then "whole body"), prepared in the background.</summary>
+    List<CsvSource> _requestCsv = new(), _responseCsv = new();
+    public bool CanDownloadRequestCsv => _requestCsv.Count > 0;
+    public bool CanDownloadResponseCsv => _responseCsv.Count > 0;
+
+    void NotifyCsv() { OnPropertyChanged(nameof(CanDownloadRequestCsv)); OnPropertyChanged(nameof(CanDownloadResponseCsv)); }
+
+    [RelayCommand] Task DownloadRequestCsv() => Sel is { } f ? OpenCsvWindow(f, true, _requestCsv, null) : Task.CompletedTask;
+    [RelayCommand] Task DownloadResponseCsv() => Sel is { } f ? OpenCsvWindow(f, false, _responseCsv, null) : Task.CompletedTask;
+
+    /// <summary>From the request list's right-click menu.</summary>
+    [RelayCommand]
+    async Task DownloadResponseCsvFromList()
+    {
+        var f = Sel;
+        if (f == null || f.IsTunnel) return;
+        var sources = _responseCsv;
+        if (sources.Count == 0 && JsonTree.LooksLikeJson(f.ResponseContentType, f.ResponseBody))
+        {
+            var body = f.ResponseBody;
+            sources = await Task.Run(() => CsvExport.FindSources(body));
+            if (!ReferenceEquals(Sel, f)) return;   // another request was selected meanwhile
+            _responseCsv = sources;
+            NotifyCsv();
+        }
+        if (sources.Count == 0) { Say("This response is not JSON, so it cannot be saved as CSV. Use the save icon to keep the body as it is.", NoticeKind.Warning); return; }
+        await OpenCsvWindow(f, false, sources, null);
+    }
+
+    /// <summary>From the JSON tree: "Download this list as CSV" on any list, including one inside a row.</summary>
+    async Task DownloadNodeCsv(JsonNodeVm node)
+    {
+        var f = Sel;
+        var body = node.IsRequest ? f?.RequestBody : f?.ResponseBody;
+        if (f == null || body == null) return;
+        var src = await Task.Run(() => CsvExport.SourceAt(body, node.Path));
+        if (!ReferenceEquals(Sel, f)) return;
+        if (src == null) { Fail("Could not find that list in the body."); return; }
+        await OpenCsvWindow(f, node.IsRequest, node.IsRequest ? _requestCsv : _responseCsv, src);
+    }
+
+    /// <summary>
+    /// Opens the Download as CSV window for one request; when the user presses Download CSV, asks where to save and
+    /// writes the file. Everything is taken from that request, so selecting another one meanwhile cannot mix them.
+    /// </summary>
+    async Task OpenCsvWindow(Flow f, bool request, IReadOnlyList<CsvSource> found, CsvSource? preselect)
+    {
+        var body = request ? f.RequestBody : f.ResponseBody;
+        if (Ui == null || body is not { Length: > 0 }) return;
+        var sources = found.ToList();
+        if (preselect != null && !sources.Contains(preselect, CsvSourceComparer.Instance)) sources.Insert(0, preselect);
+        if (sources.Count == 0) return;
+        var name = Uri.TryCreate(f.Url, UriKind.Absolute, out var u) ? Path.GetFileName(u.AbsolutePath.TrimEnd('/')) : "";
+        var subtitle = (name.Length > 0 ? name : f.Host) + " · " + (request ? "request body" : "response body");
+        var vm = new CsvExportVm(subtitle, body, sources, preselect, s => CsvExport.FileName(f.Url, s, request));
+        if (!await Ui.ChooseCsvAsync(vm) || vm.Selected == null) return;
+        await SaveCsv(f, body, request, vm.Selected.Source);
+    }
+
+    async Task SaveCsv(Flow f, byte[] body, bool request, CsvSource source)
+    {
+        var path = await Ui!.PickSaveFileAsync(CsvExport.FileName(f.Url, source, request));
+        if (path == null) return;
+        try
+        {
+            var r = await Task.Run(() =>
+            {
+                var tmp = path + ".part";
+                CsvResult res;
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None)) res = CsvExport.Write(body, source, fs);
+                File.Move(tmp, path, overwrite: true);
+                return res;
+            });
+            Say($"Saved {r.Rows:N0} row{(r.Rows == 1 ? "" : "s")} and {r.Columns:N0} column{(r.Columns == 1 ? "" : "s")} to {Path.GetFileName(path)}.", NoticeKind.Success, path);
+        }
+        catch (Exception ex)
+        {
+            try { File.Delete(path + ".part"); } catch { }
+            Fail("Could not save the CSV file. " + ex.Message);
+        }
     }
 
     // ---------- save a body to a file ----------
@@ -142,7 +231,7 @@ public partial class MainViewModel
         try
         {
             await File.WriteAllBytesAsync(path, body);
-            Say($"Saved {Formatting.Size(body.Length)} to {Path.GetFileName(path)}.", NoticeKind.Success);
+            Say($"Saved {Formatting.Size(body.Length)} to {Path.GetFileName(path)}.", NoticeKind.Success, path);
             return true;
         }
         catch (Exception ex) { Fail("Could not save the file. " + ex.Message); return false; }

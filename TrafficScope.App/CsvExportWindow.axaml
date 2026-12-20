@@ -1,0 +1,90 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TrafficScope.ViewModels" x:Class="TrafficScope.CsvExportWindow" x:DataType="vm:CsvExportVm"
+        Title="Download as CSV" Width="900" Height="560" MinWidth="680" MinHeight="420" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+  <Window.Styles>
+    <Style Selector="ListBox.lists"><Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="0" /></Style>
+    <Style Selector="ListBox.lists ListBoxItem">
+      <Setter Property="Padding" Value="12,10" /><Setter Property="Margin" Value="0,0,0,6" /><Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Background" Value="{DynamicResource TsSheet}" />
+    </Style>
+    <Style Selector="ListBox.lists ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource TsHover}" /></Style>
+    <Style Selector="ListBox.lists ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource TsChipOn}" /></Style>
+    <Style Selector="ListBox.lists ListBoxItem:selected TextBlock.label"><Setter Property="Foreground" Value="{DynamicResource TsChipOnText}" /></Style>
+    <Style Selector="Path.listicon">
+      <Setter Property="Data" Value="{StaticResource CsvIcon}" /><Setter Property="Stroke" Value="{DynamicResource TsAccent}" />
+      <Setter Property="StrokeThickness" Value="1.6" /><Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" /><Setter Property="Stretch" Value="Uniform" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="22,18,22,18">
+    <!-- header -->
+    <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,16">
+      <TextBlock Text="Download as CSV" FontSize="19" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+
+    <!-- footer -->
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
+      <StackPanel VerticalAlignment="Center" Spacing="2">
+        <TextBlock Classes="caption" FontSize="12">
+          <Run Text="Saves as" /> <Run Text="{Binding FileName}" FontWeight="SemiBold" />
+        </TextBlock>
+        <TextBlock Text="Nested fields become columns such as uom.name. Lists inside a row are joined with &quot;; &quot;. Opens in Excel." Classes="caption" TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
+        <Button x:Name="CancelButton" Classes="tool" Content="Cancel" IsCancel="True" Click="OnCancel" />
+        <Button x:Name="DownloadButton" Classes="primary" IsDefault="True" Click="OnDownload" IsEnabled="{Binding CanDownload}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Data="{StaticResource SaveIcon}" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                  Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
+            <TextBlock Text="Download CSV" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <Grid ColumnDefinitions="Auto,*">
+      <!-- lists to choose from -->
+      <DockPanel Grid.Column="0" Width="270" Margin="0,0,18,0" IsVisible="{Binding ShowLists}">
+        <TextBlock DockPanel.Dock="Top" Text="Choose what to download" Classes="caption" Margin="2,0,0,8" />
+        <ListBox x:Name="Lists" Classes="lists" ItemsSource="{Binding Lists}" SelectedItem="{Binding Selected}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CsvListItemVm">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource TsWindow}" VerticalAlignment="Center">
+                  <Path Classes="listicon" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                  <TextBlock Classes="label" Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Detail}" Classes="caption" FontSize="12" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+
+      <!-- preview -->
+      <DockPanel Grid.Column="1">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="2,0,2,8">
+          <TextBlock Text="Preview" Classes="caption" />
+          <TextBlock Grid.Column="1" x:Name="SizeLabel" Text="{Binding SizeText}" Classes="caption" FontWeight="SemiBold" />
+        </Grid>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding MoreRowsText}" Classes="caption" Margin="2,8,0,0"
+                   IsVisible="{Binding MoreRowsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <Border Classes="pane" Background="{DynamicResource TsSheet}" ClipToBounds="True" CornerRadius="14">
+          <Panel>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+              <ContentControl x:Name="PreviewHost" Margin="10" />
+            </ScrollViewer>
+            <TextBlock Text="Preparing the preview…" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding PreviewLoading}" />
+            <TextBlock Text="{Binding PreviewError}" Foreground="{DynamicResource TsDanger}" TextWrapping="Wrap" Margin="16" VerticalAlignment="Center"
+                       IsVisible="{Binding PreviewError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </Panel>
+        </Border>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</Window>

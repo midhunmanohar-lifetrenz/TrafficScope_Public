@@ -15,6 +15,9 @@ public partial class MainWindow : Window, IUiServices
         DataContext = _vm;
         _vm.Ui = this;
         _vm.ApplyTheme();
+        // handledEventsToo: a control inside a row may already have handled the right-click.
+        foreach (var tree in new[] { RequestTreeView, ResponseTreeView })
+            tree.AddHandler(ContextRequestedEvent, OnTreeContextRequested, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         FlowGrid.SelectionChanged += (_, _) => _vm.SetMultiSelection(FlowGrid.SelectedItems.OfType<FlowVm>());
         Closing += (_, _) => _vm.Dispose();
     }
@@ -33,6 +36,28 @@ public partial class MainWindow : Window, IUiServices
                 : new[] { new FilePickerFileType("File") { Patterns = new[] { "*" + Path.GetExtension(suggestedName) } }, FilePickerFileTypes.All },
         });
         return file?.TryGetLocalPath();
+    }
+
+    /// <summary>The menu the last right-click in a JSON tree opened (tests check its items).</summary>
+    public ContextMenu? LastTreeMenu { get; private set; }
+
+    /// <summary>The JSON tree's right-click menu is built when it is needed, not once per row (that made large trees slow).</summary>
+    void OnTreeContextRequested(object? sender, Avalonia.Controls.ContextRequestedEventArgs e)
+    {
+        if ((e.Source as Control)?.DataContext is not JsonNodeVm { IsValue: true } node || e.Source is not Control target) return;
+        target.ContextFlyout?.Hide();
+        var items = new List<MenuItem>();
+        if (node.CanDownloadCsv) items.Add(new MenuItem { Header = "Download this list as CSV…", Command = node.DownloadCsvCommand });
+        items.Add(new MenuItem { Header = node.IsContainer ? (node.IsArray ? "Copy list as JSON" : "Copy object as JSON") : "Copy value", Command = node.CopyValueCommand });
+        LastTreeMenu = new ContextMenu { ItemsSource = items };
+        LastTreeMenu.Open(target);
+        e.Handled = true;
+    }
+
+    public async Task<bool> ChooseCsvAsync(CsvExportVm model)
+    {
+        await new CsvExportWindow(model).ShowDialog(this);
+        return model.Accepted;
     }
 
     public async Task<string?> PickOpenFileAsync()

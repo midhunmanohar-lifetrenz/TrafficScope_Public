@@ -1,22 +1,22 @@
-# TrafficScope 0.4.1
+# TrafficScope 0.4.2
 
 See every HTTP/HTTPS request and response from the apps you choose, on Mac and Windows.
 
 ## Downloads
 | File | For |
 |---|---|
-| `TrafficScope-0.4.1-macOS-AppleSilicon.dmg` | Macs with Apple Silicon (M1 and later), macOS 12+ |
-| `TrafficScope-0.4.1-Windows-Setup.exe` | Windows 10/11 x64, installs for the current user (no admin rights) |
-| `TrafficScope-0.4.1-Windows-Portable.zip` | Windows x64 without installing (single `TrafficScope.exe`) |
-| `SHA256SUMS-0.4.1.txt` | Checksums to confirm the files arrived intact |
+| `TrafficScope-0.4.2-macOS-AppleSilicon.dmg` | Macs with Apple Silicon (M1 and later), macOS 12+ |
+| `TrafficScope-0.4.2-Windows-Setup.exe` | Windows 10/11 x64, installs for the current user (no admin rights) |
+| `TrafficScope-0.4.2-Windows-Portable.zip` | Windows x64 without installing (single `TrafficScope.exe`) |
+| `SHA256SUMS-0.4.2.txt` | Checksums to confirm the files arrived intact |
 
 ## Install
 **Mac:** open the dmg, drag TrafficScope to Applications, open it. The first time, macOS blocks it because the build is not
 signed with an Apple Developer ID yet: click Done, then **System Settings > Privacy & Security > Open Anyway**.
 
-**Windows:** run `TrafficScope-0.4.1-Windows-Setup.exe`. If SmartScreen says "Windows protected your PC", click
+**Windows:** run `TrafficScope-0.4.2-Windows-Setup.exe`. If SmartScreen says "Windows protected your PC", click
 **More info > Run anyway** (the installer is not code-signed yet). Remove it from **Settings > Apps > Installed apps**.
-IT/silent: `TrafficScope-0.4.1-Windows-Setup.exe /S` (add `/nodesktop` to skip the Desktop shortcut); uninstall with `/uninstall /S`.
+IT/silent: `TrafficScope-0.4.2-Windows-Setup.exe /S` (add `/nodesktop` to skip the Desktop shortcut); uninstall with `/uninstall /S`.
 
 ## First use
 1. Press **Install certificate** (top right) and approve the system prompt (needed to read HTTPS). It turns into a green **Verified** button.
@@ -26,10 +26,20 @@ IT/silent: `TrafficScope-0.4.1-Windows-Setup.exe /S` (add `/nodesktop` to skip t
 - Per-app capture with favourites, only from the moment you press Record
 - Inspector: JSON tree, decoded forms, headers with JWT decode, params, cookies, timing, raw; copy icons everywhere
 - Filters (Errors, JSON, Images, Slow) and search across URL, app, status and body
-- Replay, Edit and resend, Compare two requests, save and open sessions (HAR), copy as cURL or code
+- Replay, Edit and resend, Compare two requests, save and open sessions (HAR), copy as cURL or code, download JSON lists as CSV
 - Mock responses, Map Local, Map Remote, request/response breakpoints, slow network, decrypt-only host list, secret masking
 - Send to Postman (saves into your Postman workspace via the Postman API)
 - Light, Dark and System themes
+- New in 0.4.2:
+  - **Download as CSV:** a table icon above each JSON body opens a window with a spreadsheet-style preview; pick the
+    list (for example `body.Data`) and save a file that opens in Excel. Right-click any list in the JSON tree for
+    "Download this list as CSV". Nested fields become columns such as `uom.name`, lists inside a row are joined
+    with "; ", and cells that Excel could run as formulas are neutralised
+  - "Saved" notifications offer **Open** and **Show in Finder** (Windows: Show in folder)
+  - **Auto-stop** toggle next to Record: stops recording after 15 minutes with no new requests (off by default; waits
+    while paused)
+  - "Copy value" in the JSON tree; on a list or object it copies the JSON
+  - Expand all opens at most 1,000 rows at once, so large responses stay responsive
 - New in 0.4.1 (large responses):
   - Clicking a large response no longer freezes the app: bodies over 256 KB are prepared in the background
   - Long JSON lists show 100 rows at a time with **Show next 100**; rows are built when you open them

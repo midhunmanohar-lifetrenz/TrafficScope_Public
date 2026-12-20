@@ -46,7 +46,11 @@ public sealed class FakeUi : IUiServices
     public int RulesOpened;
     public (Flow, Flow)? Compared;
     public Task SetClipboardAsync(string text) { Clipboard = text; return Task.CompletedTask; }
-    public Task<string?> PickSaveFileAsync(string suggestedName) => Task.FromResult(SavePath);
+    public string? LastSaveName;
+    public CsvExportVm? LastCsv;
+    public Func<CsvExportVm, bool>? OnCsv;
+    public async Task<bool> ChooseCsvAsync(CsvExportVm model) { LastCsv = model; await model.PreviewReady; return OnCsv?.Invoke(model) ?? true; }
+    public Task<string?> PickSaveFileAsync(string suggestedName) { LastSaveName = suggestedName; return Task.FromResult(SavePath); }
     public string? OpenPath;
     public Task<string?> PickOpenFileAsync() => Task.FromResult(OpenPath);
     public Task EditAsync(EditModel model) { OnEdit?.Invoke(model); return Task.CompletedTask; }
@@ -821,5 +825,297 @@ public class UiTests
         Assert.Equal(vm.SelectedFlow!.Flow.ResponseBody, File.ReadAllBytes(ui.SavePath));
         ui.SavePath = null;
         await vm.SaveResponseBodyCommand.ExecuteAsync(null);                    // cancelled: nothing happens
+    }
+
+    static Flow ReportFlow(int rows) => Samples.Make(60, "SampleClinic", "POST", "https://prod.example-clinic.test/services/item_master_report.php", 200,
+        "application/x-www-form-urlencoded", "no_of_rec=50", "text/html", CsvExportTests.Report(rows, 70), 900);
+
+    [AvaloniaFact]
+    public async Task AutoStopEndsAnIdleRecordingOnlyWhenTurnedOn()
+    {
+        var clock = new DateTime(2026, 12, 17, 10, 0, 0);
+        MainViewModel.Now = () => clock;
+        var restored = 0;
+        MainViewModel.RestoreProxy = () => { restored++; return (true, "Done."); };
+        try
+        {
+            var (w, vm, _) = Open();
+            Assert.False(vm.AutoStop);                                           // off by default: recording runs until Stop
+            Assert.True(w.FindControl<ToggleSwitch>("AutoStopSwitch")!.IsVisible);
+            vm.IsCapturing = true;
+            clock = clock.AddHours(2);
+            vm.ClearCommand.Execute(null);                                       // any tick
+            await Task.Delay(50); Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsCapturing);
+            Assert.Equal(0, restored);
+
+            vm.AutoStop = true;                                                  // the 15 minutes start now
+            Assert.True(new SettingsStore().Load().AutoStopWhenIdle);
+            Assert.Contains("auto-stop in 15 min if idle", vm.FooterText);
+            clock = clock.AddMinutes(10);
+            vm.AddFlow(new Flow { Id = 900, AppName = "SampleClinic", Method = "GET", Url = "https://api.example.com/a", Host = "api.example.com", Path = "/a", StatusCode = 200 });
+            clock = clock.AddMinutes(14);                                         // 14 idle minutes since that request
+            vm.ClearCommand.Execute(null);
+            await Task.Delay(50); Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsCapturing);
+            Assert.Contains("auto-stop in 1 min if idle", vm.FooterText);
+
+            vm.AddFlow(new Flow { Id = 901, AppName = "Replay", Source = "Replay", Method = "GET", Url = "https://api.example.com/b", Host = "api.example.com", Path = "/b" });
+            clock = clock.AddMinutes(1);                                          // a replay is not app activity: 15 idle minutes reached
+            vm.ClearCommand.Execute(null);
+            for (var i = 0; i < 40 && vm.IsCapturing; i++) { await Task.Delay(25); Dispatcher.UIThread.RunJobs(); }
+            Assert.False(vm.IsCapturing);
+            Assert.Equal(1, restored);
+            Assert.StartsWith("Recording stopped automatically", vm.Status);
+            Assert.True(vm.NoticeIsInfo);
+            Shot(w, "30-auto-stop");
+            vm.AutoStop = false;
+            w.Close();
+        }
+        finally { MainViewModel.Now = () => DateTime.Now; MainViewModel.RestoreProxy = SystemProxy.Disable; }
+    }
+
+
+    /// <summary>A real mouse click (press and release at the centre), so a button's own wiring is tested, not just its command.</summary>
+    static void RealClick(Control c)
+    {
+        var top = TopLevel.GetTopLevel(c)!;
+        var p = c.TranslatePoint(new Point(c.Bounds.Width / 2, c.Bounds.Height / 2), top)!.Value;
+        top.MouseDown(p, Avalonia.Input.MouseButton.Left);
+        top.MouseUp(p, Avalonia.Input.MouseButton.Left);
+    }
+
+    static async Task Settle(int rounds = 20) { for (var i = 0; i < rounds; i++) { await Task.Delay(25); Dispatcher.UIThread.RunJobs(); } }
+
+    [AvaloniaFact]
+    public async Task ClickingTheCsvIconOpensTheWindowAndSavesTheChosenList()
+    {
+        var (w, vm, ui) = Open();
+        vm.AddFlow(ReportFlow(1000));
+        vm.SelectedFlow = vm.Flows.Last();
+        await WaitLoaded(vm);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.CanDownloadResponseCsv);
+        Assert.False(vm.CanDownloadRequestCsv);                                    // the request is a form, not JSON
+        Assert.False(w.FindControl<Button>("RequestCsvButton")!.IsVisible);
+
+        var path = Path.Combine(Path.GetTempPath(), "ts-csv-" + Guid.NewGuid().ToString("N")[..6] + ".csv");
+        ui.SavePath = path;
+        RealClick(w.FindControl<Button>("ResponseCsvButton")!);                    // the bug: a real click used to save nothing
+        await Settle(40);
+
+        var m = ui.LastCsv;
+        Assert.NotNull(m);
+        Assert.Equal("item_master_report.php · response body", m!.Subtitle);
+        Assert.Equal(new[] { "body.Data" }, m.Lists.Select(l => l.Label));     // one list: just the preview, no choice to make
+        Assert.False(m.ShowLists);
+        Assert.Equal("body.Data", m.Selected!.Label);
+        Assert.Equal(1000, m.Preview!.TotalRows);
+        Assert.Equal(72, m.Preview.Columns.Count);
+        Assert.Equal(CsvExportVm.PreviewRows, m.Preview.Rows.Count);
+        Assert.Equal("value 0-0", m.Preview.Rows[0][0]);
+        Assert.Equal("1,000 rows × 72 columns", m.SizeText);
+        Assert.Equal("Showing the first 6 of 1,000 rows. The file has all of them.", m.MoreRowsText);
+        Assert.Equal("item_master_report-Data.csv", m.FileName);
+
+        Assert.Equal("item_master_report-Data.csv", ui.LastSaveName);
+        Assert.Equal(1001, CsvExportTests.ReadCsv(File.ReadAllBytes(path)).Count);
+        Assert.Equal("Saved 1,000 rows and 72 columns to " + Path.GetFileName(path) + ".", vm.Status);
+        Assert.False(File.Exists(path + ".part"));
+
+        // the notice offers Open and Show in Finder for the saved file
+        Assert.Equal(path, vm.NoticeFile);
+        Assert.True(w.FindControl<Button>("NoticeRevealButton")!.IsVisible);
+        string? opened = null, revealed = null;
+        var keepOpen = MainViewModel.OpenFileAction; var keepReveal = MainViewModel.RevealFileAction;
+        try
+        {
+            MainViewModel.OpenFileAction = f => opened = f; MainViewModel.RevealFileAction = f => revealed = f;
+            RealClick(w.FindControl<Button>("NoticeRevealButton")!);
+            RealClick(w.FindControl<Button>("NoticeOpenButton")!);
+            await Settle(4);
+            Assert.Equal(path, revealed); Assert.Equal(path, opened);
+        }
+        finally { MainViewModel.OpenFileAction = keepOpen; MainViewModel.RevealFileAction = keepReveal; }
+        Shot(w, "31-csv-saved-notice");
+
+        // Cancel in the window: no save dialog, no file
+        ui.LastSaveName = null; ui.OnCsv = _ => false;
+        await vm.DownloadResponseCsvCommand.ExecuteAsync(null);
+        Assert.Null(ui.LastSaveName);
+        ui.OnCsv = null;
+        // Cancel in the save dialog: nothing happens
+        ui.SavePath = null;
+        await vm.DownloadResponseCsvCommand.ExecuteAsync(null);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CsvWindowShowsAPreviewAndItsButtonsWork()
+    {
+        var single = System.Text.Encoding.UTF8.GetBytes(CsvExportTests.Report(25, 6));
+        var two = System.Text.Encoding.UTF8.GetBytes(CsvExportTests.Report(25, 6).Replace("],\"RecordCount\"", "],\"Totals\":[{\"k\":1},{\"k\":2}],\"RecordCount\""));
+        foreach (var theme in new[] { "Light", "Dark" })
+        {
+            var main = new MainWindow();
+            main.ViewModel.Settings.Theme = theme; main.ViewModel.ApplyTheme();
+
+            // the usual case: one list, so the window is just the preview and Download CSV
+            var m = new CsvExportVm("item_master_report.php · response body", single, CsvExport.FindSources(single), null,
+                s => CsvExport.FileName("https://x.test/item_master_report.php", s, false));
+            var win = new CsvExportWindow(m);
+            win.Show();
+            await m.PreviewReady; await Settle(4);
+            Assert.False(win.FindControl<ListBox>("Lists")!.IsEffectivelyVisible);
+            Assert.True(win.FindControl<Button>("DownloadButton")!.IsEnabled);
+            Assert.Equal("25 rows × 8 columns", m.SizeText);
+            Shot(win, $"32-csv-window-{theme.ToLowerInvariant()}");
+            RealClick(win.FindControl<Button>("DownloadButton")!);
+            await Settle(4);
+            Assert.True(m.Accepted);
+            Assert.False(win.IsVisible);
+
+            // two lists: choose on the left, the preview follows
+            var m2 = new CsvExportVm("x", two, CsvExport.FindSources(two), null, s => CsvExport.FileName("https://x.test/item_master_report.php", s, false));
+            var win2 = new CsvExportWindow(m2); win2.Show(); await m2.PreviewReady; await Settle(2);
+            Assert.True(win2.FindControl<ListBox>("Lists")!.IsEffectivelyVisible);
+            Assert.Equal(new[] { "body.Data", "body.Totals" }, m2.Lists.Select(l => l.Label));
+            Shot(win2, $"32-csv-window-two-lists-{theme.ToLowerInvariant()}");
+            m2.Selected = m2.Lists[1];
+            await m2.PreviewReady; await Settle(2);
+            Assert.Equal("2 rows × 1 column", m2.SizeText);
+            Assert.Equal("item_master_report-Totals.csv", m2.FileName);
+            Assert.Equal("", m2.MoreRowsText);
+            RealClick(win2.FindControl<Button>("CancelButton")!);
+            await Settle(4);
+            Assert.False(m2.Accepted); Assert.False(win2.IsVisible);
+            main.ViewModel.Settings.Theme = "Light"; main.ViewModel.ApplyTheme();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ListsInTheTreeAndTheRequestListOpenTheCsvWindow()
+    {
+        var (w, vm, ui) = Open(false);
+        vm.AddFlow(ReportFlow(10));
+        vm.SelectedFlow = vm.Flows.Last();
+        Dispatcher.UIThread.RunJobs();
+        var path = Path.Combine(Path.GetTempPath(), "ts-csv-" + Guid.NewGuid().ToString("N")[..6] + ".csv");
+        ui.SavePath = path;
+
+        var body = vm.ResponseTree[0].Children.Single(c => c.Name == "body");
+        body.IsExpanded = true;
+        var data = body.Children.Single(c => c.Name == "Data");
+        data.IsExpanded = true; data.Children[0].IsExpanded = true;
+        var batches = data.Children[0].Children.Single(c => c.Name == "batches");
+        Assert.True(batches.CanDownloadCsv);
+        Assert.False(data.Children[0].Children[0].CanDownloadCsv);
+        await batches.DownloadCsvCommand.ExecuteAsync(null);
+        Assert.Equal("body.Data[0].batches", ui.LastCsv!.Selected!.Label);         // the list you right-clicked is chosen
+        Assert.Equal(new[] { "body.Data[0].batches", "body.Data" }, ui.LastCsv.Lists.Select(l => l.Label));
+        Assert.Equal("item_master_report-batches.csv", ui.LastSaveName);
+        Assert.Equal(3, CsvExportTests.ReadCsv(File.ReadAllBytes(path)).Count);
+
+        await data.Children[0].Children[0].CopyValueCommand.ExecuteAsync(null);
+        Assert.Equal("value 0-0", ui.Clipboard);
+
+        await vm.DownloadResponseCsvFromListCommand.ExecuteAsync(null);
+        Assert.Equal("body.Data", ui.LastCsv.Selected!.Label);
+        Assert.Equal(11, CsvExportTests.ReadCsv(File.ReadAllBytes(path)).Count);
+
+        var root = Samples.Make(70, "SampleClinic", "GET", "https://api.example.com/v2/rows", 200, "application/json", "", "application/json", "[{\"a\":1},{\"a\":2}]", 10);
+        vm.AddFlow(root);
+        vm.SelectedFlow = vm.Flows.Last();
+        Dispatcher.UIThread.RunJobs();
+        await vm.DownloadResponseCsvCommand.ExecuteAsync(null);
+        Assert.False(ui.LastCsv.ShowLists);                                        // one list: no list column, just the preview
+        Assert.Equal(new[] { "a", "1", "2" }, CsvExportTests.ReadCsv(File.ReadAllBytes(path)).Select(r => r[0]));
+
+        vm.SelectedFlow = vm.Flows[3];                                            // a font: no CSV
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(vm.CanDownloadResponseCsv);
+        await vm.DownloadResponseCsvFromListCommand.ExecuteAsync(null);
+        Assert.True(vm.NoticeIsWarning);
+    }
+
+    [AvaloniaFact]
+    public async Task RightClickOnTheTextOfAListOpensTheCsvMenu()
+    {
+        var (w, vm, ui) = Open();
+        vm.AddFlow(ReportFlow(10));
+        vm.SelectedFlow = vm.Flows.Last();
+        await Settle(4);
+        vm.ResponseTree[0].Children.Single(c => c.Name == "body").IsExpanded = true;
+        await Settle(4);
+        // the text "Data" of the list row, as a user would right-click it
+        var tree = w.FindControl<TreeView>("ResponseTreeView")!;
+        var label = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(tree).OfType<SelectableTextBlock>()
+            .First(t => t.Text == "Data" && t.DataContext is JsonNodeVm { IsArray: true });
+        var top = TopLevel.GetTopLevel(label)!;
+        var pt = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), top)!.Value;
+        top.MouseDown(pt, Avalonia.Input.MouseButton.Right);
+        top.MouseUp(pt, Avalonia.Input.MouseButton.Right);
+        await Settle(4);
+        var menu = w.LastTreeMenu;
+        Assert.NotNull(menu);
+        var items = menu!.ItemsSource!.Cast<MenuItem>().ToList();
+        Assert.Equal(new[] { "Download this list as CSV…", "Copy list as JSON" }, items.Select(i => (string)i.Header!));
+        Shot(w, "33-tree-right-click");
+        menu.Close();
+
+        ui.Clipboard = "";
+        await ((JsonNodeVm)label.DataContext!).CopyValueCommand.ExecuteAsync(null);
+        Assert.StartsWith("[", ui.Clipboard);
+        Assert.Contains("value 9-0", ui.Clipboard);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task ChangingTheSelectionWhileACsvIsPreparedDoesNotMixRequests()
+    {
+        var (_, vm, ui) = Open(false);
+        vm.AddFlow(ReportFlow(1000));
+        vm.SelectedFlow = vm.Flows.Last();                                         // large: its lists load in the background
+        Assert.False(vm.CanDownloadResponseCsv);
+        var pending = vm.DownloadResponseCsvFromListCommand.ExecuteAsync(null);    // starts looking for lists in this body
+        vm.SelectedFlow = vm.Flows[3];                                             // a font, selected before that finishes
+        await pending; await Settle(40);
+        Assert.Null(ui.LastCsv);                                                    // nothing opened for the wrong request
+        Assert.False(vm.CanDownloadResponseCsv);                                    // the font did not inherit the report's lists
+    }
+
+    [AvaloniaFact]
+    public async Task AutoStopWaitsWhilePausedAndStopsOnlyOnce()
+    {
+        var clock = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+        MainViewModel.Now = () => clock;
+        var restored = 0;
+        var gate = new TaskCompletionSource();
+        MainViewModel.RestoreProxy = () => { restored++; gate.Task.Wait(2000); return (true, "Done."); };
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            vm.AutoStop = true;
+            vm.IsPaused = true;
+            clock = clock.AddHours(1);                                                 // an hour paused: no auto-stop
+            vm.ClearCommand.Execute(null); await Settle(2);
+            Assert.True(vm.IsCapturing);
+            Assert.DoesNotContain("auto-stop in", vm.FooterText);
+            vm.IsPaused = false;                                                        // resume: the 15 minutes start again
+            clock = clock.AddMinutes(14);
+            vm.ClearCommand.Execute(null); await Settle(2);
+            Assert.True(vm.IsCapturing);
+            clock = clock.AddMinutes(2);
+            vm.ClearCommand.Execute(null);                                              // auto-stop starts and waits on the proxy
+            await Settle(2);
+            var manual = vm.ToggleCaptureCommand.ExecuteAsync(null);                    // the user presses Stop at the same moment
+            gate.SetResult();
+            await manual; await Settle(10);
+            Assert.False(vm.IsCapturing);
+            Assert.Equal(1, restored);                                                  // the proxy was restored once, not twice
+            vm.AutoStop = false;
+        }
+        finally { MainViewModel.Now = () => DateTime.UtcNow; MainViewModel.RestoreProxy = SystemProxy.Disable; }
     }
 }

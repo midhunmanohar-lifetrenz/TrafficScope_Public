@@ -74,6 +74,10 @@ public class IntegrationTests : IDisposable
     static (int Code, string Out) Run(params string[] args)
     {
         var psi = new ProcessStartInfo(Curl) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        // Proxy variables from the machine (for example while TrafficScope itself is recording) would make curl
+        // skip or replace the test proxy; NO_PROXY=127.0.0.1 in particular bypasses it for the local test server.
+        foreach (var v in new[] { "http_proxy", "https_proxy", "all_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY" })
+            psi.Environment.Remove(v);
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         var o = p.StandardOutput.ReadToEnd(); p.WaitForExit(30000);

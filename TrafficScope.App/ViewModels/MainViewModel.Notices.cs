@@ -27,12 +27,51 @@ public partial class MainViewModel
             OnPropertyChanged(p);
     }
     NoticeKind? _nextKind;
-    partial void OnStatusChanged(string value) { var kind = _nextKind ?? Classify(value); _nextKind = null; Notify(value, kind); }
-    /// <summary>Sets the status with an explicit kind, so the colour never depends on the wording.</summary>
-    void Say(string text, NoticeKind kind)
+    partial void OnStatusChanged(string value)
     {
-        _nextKind = kind;
-        if (Status == text) { _nextKind = null; Notify(text, kind); } else Status = text;
+        var kind = _nextKind ?? Classify(value); var file = _nextFile;
+        _nextKind = null; _nextFile = null;
+        Notify(value, kind, file);
+    }
+    string? _nextFile;
+
+    // ---------- a saved file: Open / Show in Finder ----------
+    /// <summary>The file the current notice is about, offered as Open and Show in Finder.</summary>
+    [ObservableProperty] string? _noticeFile;
+    public bool HasNoticeFile => !string.IsNullOrEmpty(NoticeFile);
+    partial void OnNoticeFileChanged(string? value) => OnPropertyChanged(nameof(HasNoticeFile));
+    public string RevealLabel => OperatingSystem.IsWindows() ? "Show in folder" : "Show in Finder";
+    public static Action<string> OpenFileAction { get; set; } = path => StartShell(path, reveal: false);
+    public static Action<string> RevealFileAction { get; set; } = path => StartShell(path, reveal: true);
+
+    [RelayCommand] void OpenNoticeFile() { if (NoticeFile is { } p && File.Exists(p)) OpenFileAction(p); }
+    [RelayCommand] void RevealNoticeFile() { if (NoticeFile is { } p && File.Exists(p)) RevealFileAction(p); }
+
+    static void StartShell(string path, bool reveal)
+    {
+        try
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo("/usr/bin/open") { UseShellExecute = false };
+                if (reveal) psi.ArgumentList.Add("-R");
+                psi.ArgumentList.Add(path);
+                System.Diagnostics.Process.Start(psi);
+            }
+            else if (OperatingSystem.IsWindows())
+            {
+                if (reveal) System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + path + "\"");
+                else System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            else System.Diagnostics.Process.Start("xdg-open", reveal ? Path.GetDirectoryName(path) ?? path : path);
+        }
+        catch { }
+    }
+    /// <summary>Sets the status with an explicit kind, so the colour never depends on the wording.</summary>
+    void Say(string text, NoticeKind kind, string? file = null)
+    {
+        _nextKind = kind; _nextFile = file;
+        if (Status == text) { _nextKind = null; _nextFile = null; Notify(text, kind, file); } else Status = text;
     }
     void Fail(string text) => Say(text, NoticeKind.Error);
 
@@ -46,16 +85,19 @@ public partial class MainViewModel
     }
 
     /// <summary>Shows a banner that hides itself; progress messages ("…") stay until the next one, errors stay longer.</summary>
-    public async void Notify(string text, NoticeKind kind)
+    public async void Notify(string text, NoticeKind kind, string? file = null)
     {
+        NoticeFile = file;
         _noticeCts?.Cancel();
         _noticeCts = new CancellationTokenSource();
         var token = _noticeCts.Token;
         NoticeKind = kind; NoticeText = text;
         if (string.IsNullOrEmpty(text) || (kind == NoticeKind.Info && text.EndsWith("…"))) return;
-        try { await Task.Delay(kind == NoticeKind.Error ? 10000 : kind == NoticeKind.Warning ? 6000 : 4500, token); NoticeText = ""; }
+        // A notice about a saved file stays longer, so there is time to press Open or Show in Finder.
+        var ms = kind == NoticeKind.Error ? 10000 : file != null ? 12000 : kind == NoticeKind.Warning ? 6000 : 4500;
+        try { await Task.Delay(ms, token); NoticeText = ""; NoticeFile = null; }
         catch (TaskCanceledException) { }
     }
 
-    [RelayCommand] void DismissNotice() { _noticeCts?.Cancel(); NoticeText = ""; }
+    [RelayCommand] void DismissNotice() { _noticeCts?.Cancel(); NoticeText = ""; NoticeFile = null; }
 }

@@ -89,6 +89,9 @@ public sealed class AppSettings
     public List<MockRule> Mocks { get; set; } = new();
     public List<BreakpointRule> Breakpoints { get; set; } = new();
     public List<MapRule> Maps { get; set; } = new();
+    /// <summary>Stop recording by itself after this many minutes with no new requests from the selected apps.</summary>
+    public bool AutoStopWhenIdle { get; set; }
+    public int AutoStopMinutes { get; set; } = 15;
 }
 
 public sealed class SettingsStore
