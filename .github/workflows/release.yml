@@ -18,13 +18,20 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { global-json-file: global.json }
       - run: dotnet test TrafficScope.sln -c Release
+      # Builds the trimmed apps; the Mac build runs its hidden self-test (Tapline --self-test) and fails on error.
       - run: ./publish.sh
       - uses: actions/upload-artifact@v4
         with:
           name: release
           path: |
-            dist/TrafficScope-*
+            dist/Tapline-*
             dist/SHA256SUMS-*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-mac
+          path: dist/selftest-*/selftest-result.json
+          if-no-files-found: ignore
 
   windows-smoke:
     needs: build
@@ -32,26 +39,35 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { name: release, path: out }
-      - name: Install silently, launch, uninstall
+      - name: Install silently, self-test, launch, uninstall
         shell: pwsh
         run: |
           $setup = Get-ChildItem out/*-Windows-Setup.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/S','/nodesktop' -Wait
-          $exe = "$env:LOCALAPPDATA\Programs\TrafficScope\TrafficScope.exe"
+          $exe = "$env:LOCALAPPDATA\Programs\Tapline\Tapline.exe"
           if (-not (Test-Path $exe)) { throw "Installed EXE not found at $exe" }
+          # Hidden self-test of the trimmed build: window, proxy capture (explicit proxy, no system changes), inspector, HAR, Runner.
+          $st = Join-Path $env:RUNNER_TEMP 'selftest-installed'
+          $t = Start-Process $exe -ArgumentList '--self-test', "`"$st`"" -Wait -PassThru
+          Get-Content (Join-Path $st 'selftest-result.json') -ErrorAction SilentlyContinue | Write-Host
+          if ($t.ExitCode -ne 0) { throw "Self-test of the installed app failed ($($t.ExitCode))" }
           $p = Start-Process $exe -PassThru; Start-Sleep 12
           if ($p.HasExited) { throw "Installed app exited early ($($p.ExitCode))" }
           Write-Host "App still running after 12 seconds"
           Stop-Process -Id $p.Id -Force; Start-Sleep 2
-          $un = "$env:LOCALAPPDATA\Programs\TrafficScope\Uninstall TrafficScope.exe"
+          $un = "$env:LOCALAPPDATA\Programs\Tapline\Uninstall Tapline.exe"
           Start-Process $un -ArgumentList '/uninstall','/S' -Wait; Start-Sleep 3
           if (Test-Path $exe) { throw "Uninstall left $exe behind" }
           Write-Host "Uninstalled cleanly"
-      - name: Portable exe starts
+      - name: Portable exe passes its self-test and starts
         shell: pwsh
         run: |
           Expand-Archive (Get-ChildItem out/*-Windows-Portable.zip | Select-Object -First 1).FullName -DestinationPath portable
-          $p = Start-Process portable/TrafficScope.exe -PassThru; Start-Sleep 12
+          $st = Join-Path $env:RUNNER_TEMP 'selftest-portable'
+          $t = Start-Process portable/Tapline.exe -ArgumentList '--self-test', "`"$st`"" -Wait -PassThru
+          Get-Content (Join-Path $st 'selftest-result.json') -ErrorAction SilentlyContinue | Write-Host
+          if ($t.ExitCode -ne 0) { throw "Self-test of the portable exe failed ($($t.ExitCode))" }
+          $p = Start-Process portable/Tapline.exe -PassThru; Start-Sleep 12
           if ($p.HasExited) { throw "Portable app exited early ($($p.ExitCode))" }
           Stop-Process -Id $p.Id -Force
 
@@ -77,6 +93,6 @@ jobs:
         with: { name: release, path: out }
       - uses: softprops/action-gh-release@v2
         with:
-          name: TrafficScope ${{ github.ref_name }}
+          name: Tapline ${{ github.ref_name }}
           body_path: RELEASE-NOTES.md
           files: out/*

@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using TrafficScope.Core;
-using Xunit;
 
 namespace TrafficScope.Tests;
 
@@ -97,6 +96,21 @@ public class InspectorTests
         Assert.Equal("base64", e.GetProperty("response").GetProperty("content").GetProperty("encoding").GetString());
         Assert.DoesNotContain("s3cret", har);
         Assert.Contains("s3cret", HarExporter.Build(new[] { f }, mask: false));
+
+        // the streamed file is byte for byte the same text
+        foreach (var mask in new[] { true, false })
+        {
+            using var ms = new MemoryStream();
+            HarExporter.Write(new[] { f, tunnel }, mask, ms);
+            Assert.Equal(HarExporter.Build(new[] { f, tunnel }, mask), Encoding.UTF8.GetString(ms.ToArray()));
+        }
+    }
+
+    [Fact]
+    public void HeaderTextIsParsedTheSameWayEverywhere()
+    {
+        var h = Formatting.ParseHeaders(": no name\nAccept: */*\r\nnot a header\n  X-Id :  7 \nEmpty:");
+        Assert.Equal(new[] { new KeyValuePair<string, string>("Accept", "*/*"), new("X-Id", "7"), new("Empty", "") }, h);
     }
 
     [Fact]

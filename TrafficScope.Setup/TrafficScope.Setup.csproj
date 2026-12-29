@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>TrafficScope.Setup</RootNamespace>
     <AssemblyName>TrafficScope-Setup</AssemblyName>
-    <AssemblyTitle>TrafficScope Setup</AssemblyTitle>
+    <AssemblyTitle>Tapline Setup</AssemblyTitle>
     <ApplicationIcon>..\TrafficScope.App\Resources\AppIcon.ico</ApplicationIcon>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.RunResultsView" x:DataType="r:RunResultsVm">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" />
+    <StyleInclude Source="avares://TrafficScope/Runner/RunStyles.axaml" />
+    <StyleInclude Source="avares://TrafficScope/Runner/ResultStyles.axaml" />
+  </UserControl.Styles>
+  <Grid x:Name="ResultsGrid" ColumnDefinitions="*,Auto">
+    <Grid x:Name="ListPart" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+      <ItemsControl x:Name="StatusChips" ItemsSource="{Binding Rows.Chips}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="2" LineSpacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="r:RowChipVm">
+          <Button Classes="chip" Classes.on="{Binding IsOn}" Command="{Binding PickCommand}" IsVisible="{Binding IsVisible}" AutomationProperties.Name="{Binding FullText}">
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding Label}" /><TextBlock Text="{Binding Count, StringFormat='{}{0:N0}'}" FontWeight="SemiBold" /></StackPanel>
+          </Button>
+        </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <DockPanel Grid.Row="1">
+        <CheckBox x:Name="FollowBox" DockPanel.Dock="Right" IsChecked="{Binding Rows.Follow}" IsVisible="{Binding !IsOver}" VerticalAlignment="Center" Margin="12,0,0,0"><TextBlock Text="Follow" FontSize="12" ToolTip.Tip="Keep the current row in sight" /></CheckBox>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="DownloadFailedButton" Classes="secondary small failed" Content="Download failed" Command="{Binding DownloadFailedCommand}" ToolTip.Tip="A CSV file with your columns and the reason of every failed row" />
+          <Button x:Name="DownloadSuccessButton" Classes="secondary small successful" Content="Download success" Command="{Binding DownloadSuccessCommand}" ToolTip.Tip="A CSV file with your columns and the result of every successful row" />
+          <Button x:Name="MoreResultsButton" Classes="secondary small" Content="More" ToolTip.Tip="Download or copy the rows shown now" AutomationProperties.Name="More downloads">
+            <Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem x:Name="DownloadShownItem" Header="{Binding DownloadShownText}" Command="{Binding DownloadShownCommand}" />
+              <MenuItem x:Name="CopyShownItem" Header="{Binding CopyShownText}" Command="{Binding CopyShownCommand}" />
+              <MenuItem x:Name="CopyFailedItem" Header="Copy the failed rows" Command="{Binding CopyFailedCommand}" />
+            </MenuFlyout></Button.Flyout>
+          </Button>
+          <Button x:Name="RerunFailedButton" Classes="primary small" Content="Re-run failed" Command="{Binding RerunFailedCommand}" IsVisible="{Binding IsOver}" ToolTip.Tip="{Binding RerunTip}" ToolTip.ShowOnDisabled="True" />
+        </StackPanel>
+        <TextBox x:Name="RowSearch" Classes="search" Text="{Binding Rows.Search}" Watermark="Search rows" HorizontalAlignment="Stretch" Margin="0,0,8,0" AutomationProperties.Name="Search rows" />
+      </DockPanel>
+      <Border Grid.Row="2" Classes="card tight" ClipToBounds="True">
+        <Panel>
+        <DataGrid x:Name="RowGrid" ItemsSource="{Binding Rows.Shown}" SelectedItem="{Binding Rows.Selected}" IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="False" CanUserReorderColumns="False"
+                    GridLinesVisibility="None" HeadersVisibility="Column" HorizontalScrollBarVisibility="Disabled" SelectionMode="Single" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Rows of the run">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Row" Binding="{Binding Row}" CellStyleClasses="num" Width="56" MinWidth="50" />
+              <DataGridTemplateColumn Header="First" Width="1.2*" MinWidth="70">
+                <DataGridTemplateColumn.CellTemplate><DataTemplate x:DataType="r:RunRowVm">
+                  <TextBlock Text="{Binding First}" ToolTip.Tip="{Binding First}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,8,0" />
+                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Header="Second" Width="1.2*" MinWidth="70">
+                <DataGridTemplateColumn.CellTemplate><DataTemplate x:DataType="r:RunRowVm">
+                  <TextBlock Text="{Binding Second}" ToolTip.Tip="{Binding Second}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,8,0" />
+                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Header="Status" Width="104" MinWidth="100">
+                <DataGridTemplateColumn.CellTemplate><DataTemplate x:DataType="r:RunRowVm">
+                  <Border Classes="statusChip plain" Classes.success="{Binding IsSuccess}" Classes.failed="{Binding IsFailed}" Classes.unknown="{Binding IsUnknown}" Classes.exists="{Binding IsExists}" Classes.notSent="{Binding IsNotSent}" Classes.skipped="{Binding IsSkipped}"
+                          Classes.accent="{Binding IsSending}" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="8,0,0,0" AutomationProperties.Name="{Binding FullText}">
+                    <TextBlock Text="{Binding StatusText}" /></Border>
+                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="HTTP" Binding="{Binding Http}" CellStyleClasses="num" Width="60" MinWidth="50" />
+              <DataGridTextColumn Header="Time" Binding="{Binding Time}" CellStyleClasses="num" Width="84" MinWidth="60" />
+              <DataGridTemplateColumn Header="Message" Width="3*" MinWidth="110">
+                <DataGridTemplateColumn.CellTemplate><DataTemplate x:DataType="r:RunRowVm">
+                  <TextBlock Text="{Binding Reason}" ToolTip.Tip="{Binding Reason}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,8,0" />
+                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+          <TextBlock x:Name="NoRowsText" Text="{Binding Rows.EmptyText}" IsVisible="{Binding Rows.IsEmpty}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" TextWrapping="Wrap" />
+        </Panel>
+      </Border>
+    </Grid>
+    <ContentControl x:Name="DetailHost" Grid.Column="1" Content="{Binding Detail}" IsVisible="{Binding HasDetail}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+  </Grid>
+</UserControl>

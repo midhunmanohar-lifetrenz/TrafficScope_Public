@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.AddToCollectionWindow" x:DataType="r:AddToCollectionVm"
+        Title="Add to collection" Width="940" Height="660" MinWidth="720" MinHeight="500" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" /></Window.Styles>
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Classes="windowHead">
+      <TextBlock Text="Add to collection" Classes="windowTitle" />
+      <TextBlock Text="{Binding Subtitle}" Classes="subtitle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Subtitle}" />
+    </StackPanel>
+    <Border DockPanel.Dock="Bottom" Classes="windowFoot"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <TextBlock Text="Nothing is sent. This only saves a copy of the request." Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="CancelButton" Classes="secondary" Content="Cancel" IsCancel="True" Click="OnCancel" />
+        <Button x:Name="AddButton" Classes="primary" Content="Add" Click="OnAdd" IsEnabled="{Binding CanAdd}" MinWidth="80" />
+      </StackPanel>
+    </Grid></Border>
+    <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding HasError}" Margin="16,0,16,8"><TextBlock x:Name="ErrorText" Text="{Binding Error}" TextWrapping="Wrap" FontSize="12" /></Border>
+    <Grid ColumnDefinitions="*,8,*" Margin="16,0,16,12">
+      <Border Classes="card" Padding="12,12,4,12"><ScrollViewer><StackPanel Spacing="10" Margin="0,0,12,0">
+        <StackPanel><TextBlock Text="Collection" Classes="fieldLabel" /><ComboBox x:Name="CollectionBox" ItemsSource="{Binding Collections}" SelectedItem="{Binding Collection}" HorizontalAlignment="Stretch" AutomationProperties.Name="Collection" /></StackPanel>
+        <StackPanel IsVisible="{Binding IsNew}"><TextBlock Text="Name of the new collection" Classes="fieldLabel" /><TextBox x:Name="NewNameBox" Text="{Binding NewName}" /></StackPanel>
+        <StackPanel IsVisible="{Binding HasFolders}"><TextBlock Text="Folder" Classes="fieldLabel" /><ComboBox x:Name="FolderBox" ItemsSource="{Binding Folders}" SelectedItem="{Binding Folder}" HorizontalAlignment="Stretch" AutomationProperties.Name="Folder" /></StackPanel>
+        <StackPanel><TextBlock Text="Request name" Classes="fieldLabel" /><TextBox x:Name="RequestNameBox" Text="{Binding RequestName}" /></StackPanel>
+        <TextBlock Text="Turn into variables" Classes="cardTitle" Margin="0,6,0,0" />
+        <Grid ColumnDefinitions="*,8,120"><CheckBox x:Name="BaseUrlBox" IsChecked="{Binding UseBaseUrl}" Content="Server address" /><TextBox x:Name="BaseUrlNameBox" Grid.Column="2" Classes="code" MinWidth="0" Text="{Binding BaseUrlName}" IsEnabled="{Binding UseBaseUrl}" AutomationProperties.Name="Variable name for the server address" /></Grid>
+        <StackPanel IsVisible="{Binding HasAuth}" Spacing="6">
+          <CheckBox x:Name="SecretsBox" IsChecked="{Binding MoveSecrets}"><TextBlock Text="Token and cookies, kept as secrets" TextWrapping="Wrap" /></CheckBox>
+          <Grid ColumnDefinitions="*,8,*" IsVisible="{Binding MoveSecrets}" Margin="24,0,0,0"><TextBox Classes="code" MinWidth="0" Text="{Binding TokenName}" AutomationProperties.Name="Variable name for the token" /><TextBox Grid.Column="2" Classes="code" MinWidth="0" Text="{Binding CookieName}" AutomationProperties.Name="Variable name for the cookie" /></Grid>
+          <Border Classes="banner warning" IsVisible="{Binding WarnPlainSecrets}"><TextBlock Text="The token will be stored as readable text in the collection file, and in every export of it." TextWrapping="Wrap" FontSize="12" /></Border>
+        </StackPanel>
+        <StackPanel IsVisible="{Binding HasJson}" Spacing="6">
+          <CheckBox x:Name="FieldsBox" IsChecked="{Binding UseFields}"><TextBlock Text="Fields of the JSON body, one variable each" TextWrapping="Wrap" /></CheckBox>
+          <TextBlock x:Name="FixedBodyHint" Text="The body stays exactly as captured. A data file does not change it." Classes="caption" TextWrapping="Wrap" Margin="24,0,0,0" IsVisible="{Binding ShowFixedBody}" />
+          <StackPanel IsVisible="{Binding UseFields}" Margin="24,0,0,0" Spacing="4">
+            <TextBlock Text="The data file then needs a column for each field." Classes="caption" TextWrapping="Wrap" />
+            <CheckBox x:Name="KeepBox" IsChecked="{Binding KeepFieldValues}"><TextBlock Text="Use the captured values when a column is missing, or when it is sent once without a file" TextWrapping="Wrap" FontSize="12" /></CheckBox>
+          </StackPanel>
+        </StackPanel>
+        <Border Classes="banner warning" IsVisible="{Binding HasConflict}"><StackPanel Spacing="4"><TextBlock x:Name="ConflictText" Text="{Binding ConflictText}" TextWrapping="Wrap" FontSize="12" />
+          <CheckBox x:Name="UseSavedBox" IsChecked="{Binding UseSaved}"><TextBlock Text="Use the collection's saved values" TextWrapping="Wrap" FontSize="12" /></CheckBox></StackPanel></Border>
+      </StackPanel></ScrollViewer></Border>
+      <Border Grid.Column="2" Classes="card"><DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Preview" Classes="cardTitle" Margin="0,0,0,8" />
+        <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="130" IsVisible="{Binding HasWarnings}" Margin="0,8,0,0"><Border Classes="banner warning"><ItemsControl ItemsSource="{Binding Warnings}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
+          <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Border></ScrollViewer>
+        <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="130" IsVisible="{Binding HasVariables}" Margin="0,8,0,0"><ItemsControl x:Name="VariableList" ItemsSource="{Binding Variables}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="r:VariableUseVm">
+          <DockPanel Margin="0,2"><TextBlock DockPanel.Dock="Right" Text="{Binding Source}" Classes="caption" VerticalAlignment="Center" /><TextBlock Text="{Binding Display}" Classes="mono" FontSize="12" TextTrimming="CharacterEllipsis" /></DockPanel>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+        <Border Classes="codeBlock" Padding="2"><TextBox x:Name="PreviewBox" Classes="mono" Text="{Binding Preview, Mode=OneWay}" AutomationProperties.Name="Preview" /></Border>
+      </DockPanel></Border>
+    </Grid>
+  </DockPanel>
+</Window>

@@ -5,8 +5,9 @@ namespace TrafficScope.Core;
 
 public static class AppCatalog
 {
-    public static async Task<List<AppEntry>> GetRunningAsync() =>
-        OperatingSystem.IsWindows() ? WindowsRunning() : await MacRunningAsync();
+    /// <summary>Running apps, listed off the calling thread on both systems (reading every process's module is slow on Windows).</summary>
+    public static Task<List<AppEntry>> GetRunningAsync() =>
+        OperatingSystem.IsWindows() ? Task.Run(WindowsRunning) : MacRunningAsync();
 
     public static List<AppEntry> GetInstalled() =>
         OperatingSystem.IsWindows() ? WindowsInstalled() : MacInstalled();
@@ -99,11 +100,7 @@ public sealed class FavoritesStore
     {
         get
         {
-            var env = Environment.GetEnvironmentVariable("TS_DATA_DIR");
-            if (!string.IsNullOrEmpty(env)) { Directory.CreateDirectory(env); return env; }
-            var d = OperatingSystem.IsMacOS()
-                ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "TrafficScope")
-                : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TrafficScope");
+            var d = DataFolder.Current;
             Directory.CreateDirectory(d);
             return d;
         }
@@ -113,13 +110,14 @@ public sealed class FavoritesStore
 
     public List<AppEntry> Load()
     {
-        try { return JsonSerializer.Deserialize<List<AppEntry>>(File.ReadAllText(_file)) ?? new(); }
+        try { return JsonSerializer.Deserialize(File.ReadAllText(_file), CoreJson.Compact.ListAppEntry) ?? new(); }
         catch { return new(); }
     }
 
-    public void Save(IEnumerable<AppEntry> favorites)
+    /// <summary>Writes favorites.json. Returns null when saved, else why it could not be written.</summary>
+    public string? Save(IEnumerable<AppEntry> favorites)
     {
-        try { File.WriteAllText(_file, JsonSerializer.Serialize(favorites.Select(f => new AppEntry(f.Name, f.Key)), new JsonSerializerOptions { WriteIndented = true })); }
-        catch { }
+        try { File.WriteAllText(_file, JsonSerializer.Serialize(favorites.Select(f => new AppEntry(f.Name, f.Key)).ToList(), CoreJson.Indented.ListAppEntry)); return null; }
+        catch (Exception ex) { return ex.Message; }
     }
 }

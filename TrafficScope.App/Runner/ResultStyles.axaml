@@ -1,0 +1,17 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Styles of the results list, the opened row and the Run history page. Colours come from App.axaml. -->
+  <!-- downloads: quiet buttons; the word tells the rows apart, the colour of the text repeats it -->
+  <Style Selector="Button.secondary.successful"><Setter Property="Foreground" Value="{DynamicResource ChipSuccessFg}" /></Style>
+  <Style Selector="Button.secondary.successful:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Foreground" Value="{DynamicResource ChipSuccessFg}" /></Style>
+  <Style Selector="Button.secondary.failed"><Setter Property="Foreground" Value="{DynamicResource ChipFailedFg}" /></Style>
+  <Style Selector="Button.secondary.failed:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Foreground" Value="{DynamicResource ChipFailedFg}" /></Style>
+  <Style Selector="ListBox.runs ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="Focusable" Value="False" /></Style>
+  <Style Selector="Button.run"><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="12,8" /><Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /></Style>
+  <Style Selector="Button.run:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverTint}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /></Style>
+  <!-- the rows reach the edge of the panel, so the focus ring is drawn inside them -->
+  <Style Selector="Button.run"><Setter Property="FocusAdorner"><FocusAdornerTemplate><Border BorderThickness="2" BorderBrush="{DynamicResource FocusRing}" CornerRadius="6" Margin="2" /></FocusAdornerTemplate></Setter></Style>
+  <!-- the selected row is marked as a whole; a black frame around one cell says nothing -->
+  <Style Selector="DataGridCell /template/ Rectangle#CurrencyVisual"><Setter Property="Opacity" Value="0" /></Style>
+  <Style Selector="DataGridCell /template/ Grid#FocusVisual"><Setter Property="Opacity" Value="0" /></Style>
+</Styles>

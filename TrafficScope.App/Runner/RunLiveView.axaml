@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.RunLiveView" x:DataType="r:RunSessionVm">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" />
+    <StyleInclude Source="avares://TrafficScope/Runner/RunStyles.axaml" />
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,8">
+      <StackPanel Spacing="1">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Border x:Name="LiveProductionMark" Classes="mark" IsVisible="{Binding IsProduction}"><TextBlock Text="PRODUCTION" /></Border>
+          <TextBlock x:Name="LiveTitle" Text="{Binding Title}" Classes="pageTitle" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <TextBlock Text="{Binding Subtitle}" Classes="subtitle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Subtitle}" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button x:Name="PauseButton" Classes="secondary" Content="Pause" Command="{Binding PauseCommand}" IsVisible="{Binding IsRunning}" ToolTip.Tip="Finish the current row, then wait" />
+        <Button x:Name="ResumeButton" Classes="primary" Content="Resume" Command="{Binding ResumeCommand}" IsVisible="{Binding CanResume}" />
+        <Button x:Name="ContinueButton" Classes="primary" Content="Continue" Command="{Binding ContinueCommand}" IsVisible="{Binding CanContinue}" ToolTip.Tip="The test row is right: send the other rows" />
+        <Button x:Name="StopButton" Classes="secondary" Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding CanStop}" ToolTip.Tip="Finish the current row, then end the run" />
+        <Button x:Name="AbortButton" Classes="ghost" Content="Abort" Command="{Binding AbortCommand}" IsVisible="{Binding CanAbort}" ToolTip.Tip="Cut the connection now. The current row becomes Unknown" />
+        <Button x:Name="NewRunButton" Classes="secondary" Content="New run" Command="{Binding $parent[r:RunnerPage].((r:RunnerVm)DataContext).NewRunCommand}" IsVisible="{Binding IsEnded}" />
+      </StackPanel>
+    </Grid>
+
+    <Border x:Name="ProgressCard" Grid.Row="1" Classes="card" Padding="12,8,12,10">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+          <TextBlock x:Name="ProgressText" Text="{Binding ProgressText}" FontWeight="SemiBold" />
+          <TextBlock x:Name="CurrentText" Grid.Column="1" Text="{Binding CurrentText}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="ElapsedText" Grid.Column="2" Text="{Binding ElapsedText, StringFormat='Time {0}'}" Classes="caption" VerticalAlignment="Center" />
+        </Grid>
+        <ProgressBar x:Name="RunProgress" Classes="run" Value="{Binding Percent}" Maximum="100" AutomationProperties.Name="Progress of the run" />
+      </StackPanel>
+    </Border>
+
+    <Border x:Name="StateBanner" Grid.Row="2" Classes="banner" Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}" Classes.success="{Binding IsSuccess}" IsVisible="{Binding HasExplanation}" Margin="0,8,0,0">
+      <ScrollViewer MaxHeight="150"><StackPanel Spacing="3">
+        <TextBlock x:Name="StateTitle" Text="{Binding StateTitle}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+        <StackPanel x:Name="StateDetails" Spacing="3">
+          <TextBlock x:Name="StateText" Text="{Binding Explanation}" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock x:Name="WaitText" Text="{Binding WaitText}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding HasWaitText}" />
+        </StackPanel>
+        <TextBlock Text="{Binding Errors}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasErrors}" />
+      </StackPanel></ScrollViewer>
+    </Border>
+
+    <r:RunResultsView x:Name="ResultsView" Grid.Row="3" DataContext="{Binding Results}" Margin="0,8,0,0" />
+  </Grid>
+</UserControl>

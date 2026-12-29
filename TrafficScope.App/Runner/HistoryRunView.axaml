@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.HistoryRunView" x:DataType="r:HistoryRunVm">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" />
+    <StyleInclude Source="avares://TrafficScope/Runner/RunStyles.axaml" />
+    <StyleInclude Source="avares://TrafficScope/Runner/ResultStyles.axaml" />
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,8">
+      <StackPanel Spacing="2">
+        <DockPanel>
+          <Border x:Name="HistoryProductionMark" Classes="mark" IsVisible="{Binding IsProduction}" Margin="0,0,10,0"><TextBlock Text="PRODUCTION" /></Border>
+          <TextBlock x:Name="HistoryTitle" Text="{Binding Title}" Classes="pageTitle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+        </DockPanel>
+        <TextBlock Text="{Binding Subtitle}" Classes="subtitle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Subtitle}" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button x:Name="ContinueRunButton" Classes="primary" Content="Continue this run" Command="{Binding ShowContinueCardCommand}" IsVisible="{Binding ShowContinueButton}" ToolTip.Tip="Send the rows that were never sent. You confirm first" />
+        <Button x:Name="BackButton" Classes="secondary" Content="All runs" Command="{Binding $parent[r:HistoryPage].((r:HistoryVm)DataContext).BackCommand}" />
+      </StackPanel>
+    </Grid>
+    <Border x:Name="HistoryBanner" Grid.Row="1" Classes="banner warning" IsVisible="{Binding HasState}">
+      <ScrollViewer MaxHeight="110"><StackPanel Spacing="3">
+        <TextBlock x:Name="HistoryState" Text="{Binding StateTitle}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" IsVisible="{Binding HasStateTitle}" />
+        <Panel x:Name="StateDetails"><TextBlock x:Name="HistoryStateText" Text="{Binding StateText}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasStateText}" /></Panel>
+      </StackPanel></ScrollViewer>
+    </Border>
+    <Border x:Name="ContinueCard" Grid.Row="2" Classes="card" Classes.production="{Binding IsProduction}" Padding="12" Margin="0,8,0,0" IsVisible="{Binding IsContinuing}">
+      <ScrollViewer MaxHeight="340"><StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding ContinueTitle}" Classes="cardTitle" VerticalAlignment="Center" />
+          <Button Grid.Column="1" x:Name="HideContinueButton" Classes="ghost small" Content="Not now" Command="{Binding HideContinueCardCommand}" /></Grid>
+        <Border Classes="banner error" IsVisible="{Binding IsContinueBlocked}"><TextBlock x:Name="ContinueBlockText" Text="{Binding ContinueBlock}" TextWrapping="Wrap" FontSize="12" /></Border>
+        <StackPanel Spacing="8" IsVisible="{Binding CanConfirm}">
+          <TextBlock x:Name="ContinueInfo" Text="{Binding ContinueText}" FontSize="13" TextWrapping="Wrap" />
+          <Border Classes="target" Classes.production="{Binding IsProduction}"><StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock x:Name="ContinueHost" Text="{Binding Host}" FontSize="15" FontWeight="SemiBold" /><Border Classes="mark" IsVisible="{Binding IsProduction}"><TextBlock Text="PRODUCTION" /></Border></StackPanel></Border>
+          <TextBlock Text="{Binding ProductionOffText}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding HasProductionOff}" />
+          <StackPanel Spacing="5" IsVisible="{Binding IsProduction}">
+            <TextBlock Text="This writes to production. Type this text to confirm:" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock x:Name="ContinueExpected" Text="{Binding ExpectedText}" Classes="mono" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+            <TextBox x:Name="ContinueConfirmation" Text="{Binding Confirmation}" Watermark="Type the text above" IsUndoEnabled="False" PastingFromClipboard="OnPasteConfirmation" AutomationProperties.Name="Confirmation text" />
+            <TextBlock Text="{Binding ConfirmationHint}" Classes="caption danger" IsVisible="{Binding HasConfirmationHint}" />
+          </StackPanel>
+          <Border Classes="banner error" IsVisible="{Binding HasContinueError}"><TextBlock x:Name="ContinueError" Text="{Binding ContinueError}" TextWrapping="Wrap" FontSize="12" /></Border>
+          <Button x:Name="StartContinueButton" Classes="primary" Classes.stop="{Binding IsProduction}" Content="Continue run" Command="{Binding StartContinueCommand}" HorizontalAlignment="Left" MinWidth="180" />
+        </StackPanel>
+      </StackPanel></ScrollViewer>
+    </Border>
+    <r:RunResultsView x:Name="ResultsView" Grid.Row="3" DataContext="{Binding Results}" IsVisible="{Binding $parent[r:HistoryRunView].((r:HistoryRunVm)DataContext).ShowResults, FallbackValue=True}" Margin="0,8,0,0" />
+  </Grid>
+</UserControl>

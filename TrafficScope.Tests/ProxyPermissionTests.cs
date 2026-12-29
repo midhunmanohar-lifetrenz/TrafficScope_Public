@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using TrafficScope.Core;
-using Xunit;
 
 namespace TrafficScope.Tests;
 
@@ -64,10 +63,10 @@ public class ProxyPermissionTests
     public void InstallScriptBuildsTheRuleAsRootInsideSudoersDir()
     {
         var script = ProxyPermission.InstallScript("jane.doe");
-        Assert.Contains("mktemp /etc/sudoers.d/.trafficscope.", script);       // never a user-writable temp file
+        Assert.Contains("mktemp /etc/sudoers.d/.tapline.", script);       // never a user-writable temp file
         Assert.DoesNotContain(Path.GetTempPath().TrimEnd('/'), script);
         Assert.Contains("visudo -cf \"$T\"", script);
-        Assert.Contains("mv -f \"$T\" /etc/sudoers.d/trafficscope", script);
+        Assert.Contains("mv -f \"$T\" /etc/sudoers.d/tapline && /bin/rm -f /etc/sudoers.d/trafficscope ||", script);   // the old rule goes last
         Assert.True(script.IndexOf("visudo") < script.IndexOf("/bin/mv"));
     }
 
@@ -117,6 +116,72 @@ public class ProxyPermissionTests
     [InlineData("127.0.0.1", "8888", false)]
     public void SavedProxyIsValidatedBeforeItIsRestored(string host, string port, bool ok) =>
         Assert.Equal(ok, SystemProxy.IsValidBackup(new SystemProxy.MacProxy("Wi-Fi", false, host, port)));
+
+    // ---------- review round 2 ----------
+    [Theory]
+    [InlineData(0, "Enabled: Yes\nServer: 127.0.0.1\nPort: 8888\n", true)]
+    [InlineData(0, "Enabled: Yes\nServer: proxy.corp.example\nPort: 8888\n", false)]
+    [InlineData(0, "Enabled: No\nServer: 127.0.0.1\nPort: 8888\nAuthenticated Proxy Enabled: 0\n", false)]
+    [InlineData(0, "AuthorizationCreate() failed: -60008\n", null)]              // networksetup exits 0 here
+    [InlineData(0, "", null)]
+    [InlineData(1, "Enabled: No\n", null)]
+    public void OnlyARealAnswerSaysWhereTheProxyPoints(int code, string output, bool? expected) =>
+        Assert.Equal(expected, SystemProxy.ReadPointsAt(code, output, 8888));
+
+    const string Ours = "Enabled: Yes\nServer: 127.0.0.1\nPort: 61462\n", Corp = "Enabled: Yes\nServer: proxy.corp.example\nPort: 3128\n",
+        Off = "Enabled: No\nServer: 127.0.0.1\nPort: 61462\n", Failed = "AuthorizationCreate() failed: -60008\n";
+
+    [Theory]
+    [InlineData(0, Ours, false)]
+    [InlineData(0, Corp, true)]
+    [InlineData(0, Off, true)]
+    [InlineData(0, Failed, false)]      // not known: treat it as still ours
+    [InlineData(1, Off, false)]
+    public void OnlyAReadableSettingThatIsNotOursCountsAsChangedElsewhere(int code, string output, bool changed) =>
+        Assert.Equal(changed, SystemProxy.ChangedElsewhere(code, output));
+
+    [Fact]
+    public void StopLeavesAServiceAloneWhoseProxyWasChangedElsewhere()
+    {
+        // Recording pointed both services here; then the company proxy was set on Wi-Fi only.
+        var now = new Dictionary<(string, bool), string>
+        {
+            [("Wi-Fi", false)] = Corp, [("Wi-Fi", true)] = Off, [("Dock", false)] = Ours, [("Dock", true)] = Failed,
+        };
+        var saved = new[] { new SystemProxy.MacProxy("Wi-Fi", false, "old.example", "8080"), new SystemProxy.MacProxy("Dock", true, "old.example", "8080") };
+        var cmds = SystemProxy.MacRestoreCommands(new[] { "Wi-Fi", "Dock" }, saved, (svc, secure) => SystemProxy.ChangedElsewhere(0, now[(svc, secure)]));
+        Assert.Equal(new[] { new[] { "-setwebproxystate", "Dock", "off" }, new[] { "-setsecurewebproxy", "Dock", "old.example", "8080" } }, cmds);
+    }
+
+    [Fact]
+    public void TheBackupIsMergedPerServiceAndProtocol()
+    {
+        SystemProxy.MacProxy Old(string svc, bool secure) => new(svc, secure, "old.example", "8080");
+        var saved = new[] { Old("Wi-Fi", false), Old("Wi-Fi", true), Old("Dock", false), Old("Dock", true), Old("Unplugged", false) };
+        var merged = SystemProxy.MergeMacBackup(saved, new[]
+        {
+            ("Wi-Fi", false, 0, Corp),      // changed since: use the current one
+            ("Wi-Fi", true, 0, Off),        // switched off since: forget the old one
+            ("Dock", false, 0, Ours),       // still ours after a crash: keep the old one
+            ("Dock", true, 0, Failed),      // not known: keep the old one
+        });
+        Assert.Equal(new[] { Old("Dock", false), Old("Dock", true), Old("Unplugged", false), new SystemProxy.MacProxy("Wi-Fi", false, "proxy.corp.example", "3128") }, merged);
+        Assert.Empty(SystemProxy.MergeMacBackup(Array.Empty<SystemProxy.MacProxy>(), new[] { ("Wi-Fi", false, 0, Ours), ("Wi-Fi", true, 0, Off) }));
+        Assert.Equal(saved, SystemProxy.MergeMacBackup(saved, Array.Empty<(string, bool, int, string)>()));
+    }
+
+    [Fact]
+    public void WindowsNeverRemembersOurOwnProxyAsTheEarlierOne()
+    {
+        static bool Dead(int port) => false;
+        (object?, object?) corp = (1, "corp:3128"), none = (null, null), off = (0, null), deadOne = (1, "127.0.0.1:5000");
+        Assert.Equal(corp, SystemProxy.WindowsEarlier(1, "corp:3128", none, 8888, Dead));
+        Assert.Equal(corp, SystemProxy.WindowsEarlier(1, "127.0.0.1:5000", corp, 8888, Dead));      // after a crash
+        Assert.Equal(corp, SystemProxy.WindowsEarlier(1, "127.0.0.1:8888", corp, 8888, _ => true)); // still ours
+        Assert.Equal(none, SystemProxy.WindowsEarlier(1, "127.0.0.1:5000", none, 8888, Dead));
+        Assert.Equal(off, SystemProxy.WindowsEarlier(1, "127.0.0.1:5000", deadOne, 8888, Dead));
+        Assert.Equal((0, "new:1"), SystemProxy.WindowsEarlier(0, "new:1", corp, 8888, Dead));       // changed since: use the current setting
+    }
 
     [Fact]
     public void InstalledCheckIsReadOnlyAndDoesNotThrow()

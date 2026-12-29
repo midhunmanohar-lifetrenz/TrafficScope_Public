@@ -80,11 +80,16 @@ public sealed class AppSettings
     public string Theme { get; set; } = "System";       // System, Light, Dark
     public bool MaskSecrets { get; set; }
     public bool ShowTunnels { get; set; }
+    /// <summary>The request list shows the whole address on as many lines as it needs.</summary>
+    public bool ShowFullUrls { get; set; }
     public int DelayMs { get; set; }
     public List<string> DecryptOnlyHosts { get; set; } = new();
     public string PostmanWorkspaceId { get; set; } = "";
     public string PostmanWorkspaceName { get; set; } = "";
-    public string PostmanCollection { get; set; } = "TrafficScope";
+    public const string DefaultPostmanCollection = "Tapline";
+    public string PostmanCollection { get; set; } = DefaultPostmanCollection;
+    /// <summary>The collection name saved before the rename has been looked at once; after that, any name is the user's own choice.</summary>
+    public bool CollectionRenameDone { get; set; }
     public string PostmanUser { get; set; } = "";
     public List<MockRule> Mocks { get; set; } = new();
     public List<BreakpointRule> Breakpoints { get; set; } = new();
@@ -101,13 +106,19 @@ public sealed class SettingsStore
 
     public AppSettings Load()
     {
-        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_file)) ?? new(); }
-        catch { return new(); }
+        AppSettings s;
+        try { s = JsonSerializer.Deserialize(File.ReadAllText(_file), CoreJson.Compact.AppSettings) ?? new(); }
+        catch { s = new(); }
+        if (!s.CollectionRenameDone && s.PostmanCollection == "TrafficScope") s.PostmanCollection = AppSettings.DefaultPostmanCollection;   // the old default
+        s.CollectionRenameDone = true;
+        return s;
     }
 
-    public void Save(AppSettings s)
+    /// <summary>Writes settings.json. Returns null when saved, else why it could not be written.</summary>
+    public string? Save(AppSettings s)
     {
-        try { File.WriteAllText(_file, JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true })); } catch { }
+        try { File.WriteAllText(_file, JsonSerializer.Serialize(s, CoreJson.Indented.AppSettings)); return null; }
+        catch (Exception ex) { return ex.Message; }
     }
 }
 

@@ -1,43 +1,33 @@
 using System.Collections.ObjectModel;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TrafficScope.Core;
 
 namespace TrafficScope.ViewModels;
 
-public static class Palette
-{
-    static readonly string[] Avatars = { "#6D4AFF", "#E8710A", "#2E8B57", "#D9531E", "#1A73E8", "#B0399B", "#0F8B8D", "#8D6E63" };
-    public static IBrush Avatar(string name) => Brush.Parse(Avatars[(uint)name.GetHashCode() % Avatars.Length]);
-    public static IBrush MethodBg(string m) => Brush.Parse(m switch { "GET" => "#332E9E5B", "POST" => "#336D4AFF", "PUT" or "PATCH" => "#33E0A030", "DELETE" => "#33E24B4A", _ => "#33888780" });
-    public static IBrush MethodFg(string m) => Brush.Parse(m switch { "GET" => "#2E9E5B", "POST" => "#7C5CFF", "PUT" or "PATCH" => "#C98A12", "DELETE" => "#E24B4A", _ => "#888780" });
-    public static readonly IBrush Ok = Brush.Parse("#2E9E5B");
-    public static readonly IBrush Bad = Brush.Parse("#E24B4A");
-    public static readonly IBrush Pending = Brush.Parse("#888780");
-    public static readonly IBrush Info = Brush.Parse("#1A73E8");
-}
-
 public partial class FlowVm : ObservableObject
 {
     public FlowVm(Flow flow) { Flow = flow; }
     public Flow Flow { get; }
+    /// <summary>Order in which the request was added; the request list is always sorted by it.</summary>
+    internal long Seq { get; set; }
+    /// <summary>True while the row is in <see cref="MainViewModel.Flows"/> (the filtered list), so membership is O(1).</summary>
+    internal bool Listed { get; set; }
     public long Id => Flow.Id;
     public string App => Flow.AppName;
     public string Method => Flow.Method;
-    public IBrush MethodBg => Palette.MethodBg(Flow.Method);
-    public IBrush MethodFg => Palette.MethodFg(Flow.Method);
     public bool IsGet => Flow.Method == "GET";
     public bool IsPost => Flow.Method == "POST";
     public bool IsPut => Flow.Method is "PUT" or "PATCH";
     public bool IsDelete => Flow.Method == "DELETE";
+    /// <summary>Display only: PATCH gets its own badge colour (it is still counted in <see cref="IsPut"/>).</summary>
+    public bool IsPatch => Flow.Method == "PATCH";
     public string Host => Flow.Host;
     public string PathText => Flow.IsTunnel ? "(tunnel, not decrypted)" : Flow.Path;
     public string Url => Flow.Url;
     public bool IsError => Flow.StatusCode >= 400 || Flow.Error != null;
     public string Status => Flow.Error != null && Flow.StatusCode == null ? "ERR" : Flow.StatusCode?.ToString() ?? "…";
-    public IBrush StatusBrush => Flow.StatusCode == null && Flow.Error == null ? Palette.Pending : IsError ? Palette.Bad : Flow.StatusCode >= 300 ? Palette.Info : Palette.Ok;
     bool Done => Flow.StatusCode != null || Flow.Error != null;
     public bool StatusOk => Done && !IsError && Flow.StatusCode < 300;
     public bool StatusBad => Done && IsError;
@@ -50,8 +40,40 @@ public partial class FlowVm : ObservableObject
 
     public void Refresh()
     {
-        foreach (var p in new[] { nameof(Status), nameof(StatusBrush), nameof(StatusOk), nameof(StatusBad), nameof(StatusInfo), nameof(IsGet), nameof(IsPost), nameof(IsPut), nameof(IsDelete), nameof(Time), nameof(Size), nameof(Type), nameof(Tag), nameof(HasTag), nameof(IsError), nameof(Method), nameof(MethodBg), nameof(MethodFg), nameof(Host), nameof(PathText), nameof(Url) })
+        foreach (var p in new[] { nameof(Status), nameof(StatusOk), nameof(StatusBad), nameof(StatusInfo), nameof(IsGet), nameof(IsPost), nameof(IsPut), nameof(IsPatch), nameof(IsDelete), nameof(Time), nameof(Size), nameof(Type), nameof(Tag), nameof(HasTag), nameof(IsError), nameof(Method), nameof(Host), nameof(PathText), nameof(Url) })
             OnPropertyChanged(p);
+    }
+}
+
+/// <summary>
+/// The filtered request list. Adds the two bulk operations the grid needs to stay fast with thousands of rows:
+/// replacing every row with one Reset (a new search) instead of one event per row.
+/// </summary>
+public sealed class FlowList : ObservableCollection<FlowVm>
+{
+    /// <summary>Replaces the contents and raises a single Reset.</summary>
+    public void ReplaceAll(IEnumerable<FlowVm> items)
+    {
+        CheckReentrancy();
+        Items.Clear();
+        foreach (var i in items) Items.Add(i);
+        OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Count)));
+        OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+    }
+
+    /// <summary>Index of the row with this <see cref="FlowVm.Seq"/>, or the bitwise complement of where it would go (rows are sorted by Seq).</summary>
+    public int SearchSeq(long seq)
+    {
+        int lo = 0, hi = Count - 1;
+        while (lo <= hi)
+        {
+            var mid = (lo + hi) >>> 1;
+            var s = Items[mid].Seq;
+            if (s == seq) return mid;
+            if (s < seq) lo = mid + 1; else hi = mid - 1;
+        }
+        return ~lo;
     }
 }
 
@@ -62,11 +84,11 @@ public partial class FlowVm : ObservableObject
 public partial class JsonNodeVm : ObservableObject
 {
     public const int PageSize = 100;
-    readonly JsonNodeInfo? _info;
-    readonly int _depth;
-    readonly int _openDepth;
+    JsonNodeInfo? _info;
+    int _depth;
+    int _openDepth;
     readonly JsonNodeVm? _owner;      // set on a "show more" row: the list it belongs to
-    readonly IReadOnlyList<CsvPathSegment> _path;
+    IReadOnlyList<CsvPathSegment> _path;
     bool _built;
     int _shown;
 
@@ -95,16 +117,16 @@ public partial class JsonNodeVm : ObservableObject
         Name = $"Show next {next}  ({shown:N0} of {total:N0} shown)";
     }
 
-    public string Name { get; }
-    public string Value { get; }
-    public bool IsContainer { get; }
-    public bool IsString { get; }
-    public bool IsNumber { get; }
-    public bool IsBool { get; }
+    public string Name { get; private set; }
+    public string Value { get; private set; }
+    public bool IsContainer { get; private set; }
+    public bool IsString { get; private set; }
+    public bool IsNumber { get; private set; }
+    public bool IsBool { get; private set; }
     public bool IsMore { get; }
     public bool IsPlaceholder { get; }
     public bool IsValue => !IsMore && !IsPlaceholder;
-    public bool IsArray { get; }
+    public bool IsArray { get; private set; }
     public bool IsRequest { get; }
     /// <summary>Where this row sits in the body, for "Download this list as CSV".</summary>
     public IReadOnlyList<CsvPathSegment> Path => _path;
@@ -130,6 +152,67 @@ public partial class JsonNodeVm : ObservableObject
         _built = true;
         Children.Clear();
         AddPage();
+    }
+
+    /// <summary>
+    /// Gives this row (and its rows) the values of another body, so the tree on screen is updated instead of built again.
+    /// Afterwards the row is exactly what <c>new JsonNodeVm(n, depth, openDepth, path, isRequest)</c> would be.
+    /// False when this row cannot be reused (a "show more" or placeholder row, or the other tree).
+    /// </summary>
+    public bool Reuse(JsonNodeInfo n, int depth, int openDepth, IReadOnlyList<CsvPathSegment> path, bool isRequest)
+    {
+        if (IsMore || IsPlaceholder || isRequest != IsRequest) return false;
+        _info = n; _depth = depth; _openDepth = openDepth; _path = path;
+        Set(Name, n.Name, v => Name = v, nameof(Name));
+        Set(Value, n.Value, v => Value = v, nameof(Value));
+        Set(IsArray, n.Kind == "array", v => IsArray = v, nameof(IsArray));
+        Set(IsContainer, n.Kind is "object" or "array", v => IsContainer = v, nameof(IsContainer));
+        Set(IsString, n.Kind == "string", v => IsString = v, nameof(IsString));
+        Set(IsNumber, n.Kind == "number", v => IsNumber = v, nameof(IsNumber));
+        Set(IsBool, n.Kind == "bool", v => IsBool = v, nameof(IsBool));
+        OnPropertyChanged(nameof(PlainValue)); OnPropertyChanged(nameof(TotalChildren)); OnPropertyChanged(nameof(CanDownloadCsv)); OnPropertyChanged(nameof(Path));
+        _shown = 0; _built = false;
+        var open = false;
+        if (IsContainer && n.Children.Count > 0)
+        {
+            if (depth < openDepth)
+            {
+                open = true; _built = true;
+                ReusePage();
+            }
+            else if (Children.Count == 1 && Children[0].IsPlaceholder) { }
+            else { Children.Clear(); Children.Add(new JsonNodeVm()); }   // placeholder so the row can be opened
+        }
+        else Children.Clear();
+        IsExpanded = open;          // Build() does nothing here: the rows are already set
+        return true;
+    }
+
+    void Set<T>(T current, T value, Action<T> set, string name)
+    {
+        if (EqualityComparer<T>.Default.Equals(current, value)) return;
+        set(value); OnPropertyChanged(name);
+    }
+
+    /// <summary>The first page of rows, reusing the rows already there (same rows as <see cref="AddPage"/> on an empty list).</summary>
+    void ReusePage()
+    {
+        var info = _info!;
+        var end = Math.Min(PageSize, info.Children.Count);
+        for (var i = 0; i < end; i++)
+        {
+            var child = info.Children[i];
+            var occurrence = 1;
+            if (info.Kind != "array") for (var k = 0; k < i; k++) if (info.Children[k].Name == child.Name) occurrence++;
+            var seg = info.Kind == "array" ? CsvPathSegment.At(i) : CsvPathSegment.Prop(child.Name, occurrence);
+            var path = _path.Append(seg).ToArray();
+            if (i < Children.Count && Children[i].Reuse(child, _depth + 1, _openDepth, path, IsRequest)) continue;
+            var fresh = new JsonNodeVm(child, _depth + 1, _openDepth, path, IsRequest);
+            if (i < Children.Count) Children[i] = fresh; else Children.Add(fresh);
+        }
+        while (Children.Count > end) Children.RemoveAt(Children.Count - 1);
+        _shown = end;
+        if (_shown < info.Children.Count) Children.Add(new JsonNodeVm(this, _shown, info.Children.Count));
     }
 
     void AddPage()

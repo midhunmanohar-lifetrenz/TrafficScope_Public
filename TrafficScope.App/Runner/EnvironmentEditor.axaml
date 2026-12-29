@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.EnvironmentEditor" x:DataType="r:EnvironmentEditVm">
+  <ScrollViewer><StackPanel Spacing="12" Margin="0,0,12,0">
+    <Border Classes="banner error" IsVisible="{Binding HasError}"><SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ChipFailedFg}" /></Border>
+    <StackPanel><TextBlock Text="Name" Classes="fieldLabel" /><TextBox x:Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="Environment name" /></StackPanel>
+    <CheckBox x:Name="ProductionBox" IsChecked="{Binding IsProduction}" Content="This is production" />
+    <TextBlock Text="Before a production run the app makes extra checks and you type a confirmation." Classes="caption" TextWrapping="Wrap" />
+    <Border x:Name="LooksLikeProduction" Classes="banner warning" IsVisible="{Binding LooksLikeProduction}"><TextBlock Text="The name looks like production, but the switch is off. The extra checks will not apply." TextWrapping="Wrap" FontSize="12" /></Border>
+    <StackPanel><TextBlock Text="Production host names, one per line" Classes="fieldLabel" />
+      <TextBox x:Name="HostsBox" Classes="code" Text="{Binding HostsText}" AcceptsReturn="True" MinHeight="60" Watermark="api.example.com" AutomationProperties.Name="Production host names" />
+      <TextBlock Text="A request to one of these hosts gets the production checks even when the switch is off." Classes="caption" TextWrapping="Wrap" Margin="0,4,0,0" /></StackPanel>
+    <Border Classes="divider" />
+    <TextBlock Text="Variables" Classes="cardTitle" />
+    <r:VariablesEditor x:Name="VariablesView" DataContext="{Binding Variables}" />
+  </StackPanel></ScrollViewer>
+</UserControl>

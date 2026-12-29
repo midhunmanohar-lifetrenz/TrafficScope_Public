@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TrafficScope.Core;
+using TrafficScope.Core.Runner;
 
 namespace TrafficScope.ViewModels;
 
@@ -46,6 +47,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Oldest requests are dropped beyond this, so a long session cannot use unlimited memory.</summary>
     public const int MaxFlows = 5000;
     readonly List<FlowVm> _all = new();
+    long _seq;
     readonly Dictionary<Flow, FlowVm> _byFlow = new();
     bool _countsQueued;
     public int DroppedFlows { get; private set; }
@@ -63,7 +65,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<AppItemVm> Favorites { get; } = new();
     public ObservableCollection<AppItemVm> Others { get; } = new();
-    public ObservableCollection<FlowVm> Flows { get; } = new();
+    public FlowList Flows { get; } = new();
     public ObservableCollection<JsonNodeVm> RequestTree { get; } = new();
     public ObservableCollection<JsonNodeVm> ResponseTree { get; } = new();
     public ObservableCollection<NameValue> RequestHeaders { get; } = new();
@@ -100,7 +102,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] string _footerText = "";
     [ObservableProperty] string _breakpointBanner = "";
 
-    public string RecordText => IsCapturing ? "Stop" : "Record";
     [ObservableProperty] string _recordPillText = "Record";
     public string PauseText => IsPaused ? "Resume" : "Pause";
     public bool HasSelection => SelectedFlow != null;
@@ -110,24 +111,53 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool RequestIsText => !RequestIsJson;
     public bool ResponseIsText => !ResponseIsJson && ResponseImage == null;
     public bool HasResponseImage => ResponseImage != null;
+    /// <summary>
+    /// The request or the response has a JSON tree (shown or not): the tree/text toggle and Expand all / Collapse all
+    /// act on both trees, so they are shown only then, not for binary or empty bodies.
+    /// </summary>
+    public bool HasJsonTree => RequestTree.Count > 0 || (ResponseTree.Count > 0 && ResponseImage == null);
     public bool HasJwt => JwtText.Length > 0;
     public bool HasForm => FormFields.Count > 0;
     public bool HasQuery => QueryParams.Count > 0;
     public bool HasParams => HasForm || HasQuery;
     public bool NoParams => !HasParams;
-    public bool ShowSetup => !CertTrusted;
     public string CertButtonText => CertTrusted ? "Verified" : "Install certificate";
     public string CertButtonTip => CertTrusted
-        ? "The TrafficScope certificate is installed and trusted. Click to check again."
-        : "Trust the TrafficScope certificate so HTTPS can be read (needed once)";
+        ? "The Tapline certificate is installed and trusted. Click to check again."
+        : "Trust the Tapline certificate so HTTPS can be read (needed once)";
 
     public bool ShowTunnels { get => Settings.ShowTunnels; set { Settings.ShowTunnels = value; SaveSettings(); ApplyFilter(); OnPropertyChanged(); } }
+    public bool FullUrls { get => Settings.ShowFullUrls; set { Settings.ShowFullUrls = value; SaveSettings(); OnPropertyChanged(); OnPropertyChanged(nameof(FullUrlsTip)); } }
+    public string FullUrlsTip => FullUrls ? "Show each address on one line" : "Show the full addresses";
+    [RelayCommand] void ToggleFullUrls() => FullUrls = !FullUrls;
     public bool MaskSecrets { get => Settings.MaskSecrets; set { Settings.MaskSecrets = value; SaveSettings(); OnPropertyChanged(); } }
     public string TreeToggleText => ShowTree ? "Raw" : "Tree";
-    public int TunnelCount => _all.Count(f => f.Flow.IsTunnel);
+    public int TunnelCount => Stats.Tunnels;
     public string TunnelText => $"Show tunnels ({TunnelCount})";
-    public string AllChip => $"All {_all.Count(f => !f.Flow.IsTunnel)}";
-    public string ErrorsChip => $"Errors {_all.Count(f => !f.Flow.IsTunnel && f.IsError)}";
+    public string AllChip => $"All {Stats.Visible}";
+    public string ErrorsChip => $"Errors {Stats.Errors}";
+
+    /// <summary>Counts shown in the chips and the footer, computed in one pass and only again after the list changed.</summary>
+    readonly record struct FlowStats(int Tunnels, int Visible, int Errors, long Bytes);
+    FlowStats _stats;
+    bool _statsDirty = true;
+    FlowStats Stats
+    {
+        get
+        {
+            if (!_statsDirty) return _stats;
+            int tunnels = 0, visible = 0, errors = 0; long bytes = 0;
+            foreach (var f in _all)
+            {
+                if (f.Flow.IsTunnel) { tunnels++; continue; }
+                visible++;
+                if (f.IsError) errors++;
+                bytes += (long)(f.Flow.ResponseBody?.Length ?? 0) + (f.Flow.RequestBody?.Length ?? 0);
+            }
+            _statsDirty = false;
+            return _stats = new FlowStats(tunnels, visible, errors, bytes);
+        }
+    }
     public string RulesSummary
     {
         get
@@ -153,7 +183,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     async Task ResetAll()
     {
         if (Ui == null) return;
-        var ok = await Ui.ConfirmAsync("Reset TrafficScope?",
+        var ok = await Ui.ConfirmAsync("Reset Tapline?",
             "This clears the recorded requests, mocks, breakpoints, map rules, the decrypt-only list, slow network, theme and the other settings, " +
             "and disconnects Postman.\n\nYour favourite apps and the apps you switched on are kept. The certificate stays installed.",
             "Reset all");
@@ -163,6 +193,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var d = new AppSettings();
         Settings.Theme = d.Theme; Settings.MaskSecrets = d.MaskSecrets; Settings.ShowTunnels = d.ShowTunnels; Settings.DelayMs = d.DelayMs;
         Settings.DecryptOnlyHosts = d.DecryptOnlyHosts; Settings.Mocks = d.Mocks; Settings.Breakpoints = d.Breakpoints; Settings.Maps = d.Maps;
+        FullUrls = d.ShowFullUrls;
         Settings.AutoStopWhenIdle = d.AutoStopWhenIdle; Settings.AutoStopMinutes = d.AutoStopMinutes; OnPropertyChanged(nameof(AutoStop));
         Settings.PostmanWorkspaceId = d.PostmanWorkspaceId; Settings.PostmanWorkspaceName = d.PostmanWorkspaceName;
         Settings.PostmanCollection = d.PostmanCollection; Settings.PostmanUser = d.PostmanUser;
@@ -178,8 +209,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Settings = _settingsStore.Load();
         _engine.ApplySettings(Settings);
         foreach (var f in _store.Load()) _favorites[f.Key] = f;
-        _engine.FlowStarted += f => Dispatcher.UIThread.Post(() => AddFlow(f));
-        _engine.FlowUpdated += f => Dispatcher.UIThread.Post(() => UpdateFlow(f));
+        _engine.FlowStarted += f => QueueFromEngine(f, started: true);
+        _engine.FlowUpdated += f => QueueFromEngine(f, started: false);
         _engine.BreakpointHandler = OnBreakpoint;
         JsonNodeVm.CsvHandler = DownloadNodeCsv;
         JsonNodeVm.CopyHandler = CopyNode;
@@ -188,7 +219,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             : CertificateService.Remove(_engine.RootCertificate!, FavoritesStore.DataDir);
         _appTimer.Tick += async (_, _) => await RefreshAppsAsync();
         _appTimer.Start();
-        _clock.Tick += (_, _) => Tick();
+        _clock.Tick += (_, _) => { _statsDirty = true; Tick(); };   // bodies can grow in place; the footer catches up every second
         _clock.Start();
         _ = InitAsync();
         Tick();
@@ -200,18 +231,26 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await RefreshAppsAsync();
         await CheckCertAsync();
         await CheckLeftoverProxyAsync();
+        TellAboutOldFolder();
     }
 
-    public static Func<(bool Leftover, string Detail)> DetectLeftoverProxy { get; set; } = SystemProxy.DetectLeftover;
+    /// <summary>Read-only. Leftover is null when the setting could not be read: neither "still on" nor "off".</summary>
+    public static Func<(bool? Leftover, string Detail)> DetectLeftoverProxy { get; set; } = SystemProxy.DetectLeftover;
     public static Func<(bool Ok, string Message)> RestoreProxy { get; set; } = SystemProxy.Disable;
     [ObservableProperty] string _leftoverProxy = "";
     public bool HasLeftoverProxy => LeftoverProxy.Length > 0 || ProxyStillOn;
     /// <summary>Stop ran but the system proxy could not be switched off (for example the password prompt was cancelled).</summary>
     [ObservableProperty] bool _proxyStillOn;
+    /// <summary>Recording has ended and the proxy is being switched off (a password prompt may be open): it is still on until that is confirmed.</summary>
+    [ObservableProperty] bool _switchingOff;
     public string LeftoverTitle => ProxyStillOn ? "Your system proxy is still switched on"
         : "Your proxy is still switched on, but nothing is answering on it";
     public string LeftoverDetail => ProxyStillOn
-        ? "Recording stopped, but the proxy could not be turned off. Your apps keep working while TrafficScope is open; turn it off before you quit."
+        ? _stoppedWhileAway && _awayRestoresEarlierProxy
+            ? "Auto-stop ended the recording while you were away. Your apps keep working through Tapline. Putting back the proxy you had before recording (for example a company proxy) needs your Mac password, so Tapline asks now that you are back."
+        : _stoppedWhileAway
+            ? "Auto-stop ended the recording while you were away. Your apps keep working through Tapline. Switching the proxy off needs your Mac password, so Tapline asks now that you are back. To let Auto-stop do it alone, allow it in Settings > Proxy permission."
+            : "Recording stopped, but the proxy could not be turned off. Your apps keep working while Tapline is open; turn it off before you quit."
         : "A previous session did not close properly, so some apps may have no internet. Proxy: " + LeftoverProxy;
     public string LeftoverButtonText => ProxyStillOn ? "Turn proxy off" : "Fix now";
     partial void OnLeftoverProxyChanged(string value) => NotifyLeftover();
@@ -222,18 +261,31 @@ public partial class MainViewModel : ObservableObject, IDisposable
             OnPropertyChanged(p);
     }
 
-    public async Task CheckLeftoverProxyAsync()
+    public Task CheckLeftoverProxyAsync() => LeftoverCheckedAsync();
+
+    /// <summary>False when the setting could not be read; what was known before then stays.</summary>
+    async Task<bool> LeftoverCheckedAsync()
     {
-        if (IsCapturing) { LeftoverProxy = ""; return; }
+        if (IsCapturing) { LeftoverProxy = ""; return true; }
         var (left, detail) = await Task.Run(DetectLeftoverProxy);
-        LeftoverProxy = left ? detail : "";
+        if (IsCapturing) { LeftoverProxy = ""; return true; }   // Record was pressed meanwhile and replaced it
+        if (left is not { } known) return false;
+        LeftoverProxy = known ? detail : "";
+        return true;
     }
 
     [RelayCommand]
     async Task FixLeftoverProxy()
     {
-        var (ok, msg) = await Task.Run(RestoreProxy);
-        if (ok) ProxyStillOn = false;
+        if (ProxyStillOn) { _lastAsked = Now(); await TurnProxyOffNowAsync(); await CheckLeftoverProxyAsync(); return; }
+        // Look again first: it may have been fixed or replaced since, and switching off now would undo that.
+        var known = await LeftoverCheckedAsync();
+        if (Busy || SwitchingOff) return;
+        if (!known) { Fail("Could not check the system proxy, so nothing was changed. Try again in a moment."); return; }
+        if (!HasLeftoverProxy) { Say("The dead proxy is no longer set. Nothing needed changing.", NoticeKind.Success); return; }
+        var (ok, msg) = await RunSwitch(RestoreProxy);
+        if (Busy) return;
+        if (ok) LeftoverProxy = "";
         await CheckLeftoverProxyAsync();
         if (ok && !HasLeftoverProxy) Say("Proxy turned off. Your apps connect directly again.", NoticeKind.Success);
         else Fail("Could not turn the proxy off. " + msg);
@@ -252,10 +304,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnCertTrustedChanged(bool value)
     {
-        OnPropertyChanged(nameof(ShowSetup)); OnPropertyChanged(nameof(CertButtonText)); OnPropertyChanged(nameof(CertButtonTip));
+        OnPropertyChanged(nameof(CertButtonText)); OnPropertyChanged(nameof(CertButtonTip));
         OnPropertyChanged(nameof(StartHintText));
     }
-    partial void OnIsCapturingChanged(bool value) { if (value) _lastActivity = Now(); OnPropertyChanged(nameof(RecordText)); }
+    partial void OnIsCapturingChanged(bool value) { if (value) _lastActivity = Now(); }
     partial void OnIsPausedChanged(bool value)
     {
         _engine.Paused = value;
@@ -290,12 +342,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool IsSlowFilter => FilterKind == FlowFilterKind.Slow;
     partial void OnShowTreeChanged(bool value) { OnPropertyChanged(nameof(TreeToggleText)); NotifyBodyViews(); }
     partial void OnJwtTextChanged(string value) => OnPropertyChanged(nameof(HasJwt));
-    partial void OnResponseImageChanged(Bitmap? value) => NotifyBodyViews();
-    partial void OnSelectedFlowChanged(FlowVm? value) { OnPropertyChanged(nameof(HasSelection)); LoadInspector(); }
+    partial void OnResponseImageChanged(Bitmap? oldValue, Bitmap? newValue)
+    {
+        NotifyBodyViews();
+        // A bitmap holds native memory that only a finalizer would free otherwise. Dispose the old one once the view
+        // has switched to the new image (after the next render), not while it may still be drawn.
+        if (oldValue != null && !ReferenceEquals(oldValue, newValue))
+            Dispatcher.UIThread.Post(oldValue.Dispose, DispatcherPriority.Background);
+    }
+    partial void OnSelectedFlowChanged(FlowVm? value)
+    {
+        OnPropertyChanged(nameof(HasSelection));
+        if (_inspectorHold == 0) LoadInspector();   // while held (a batch of changes), it loads once at the end
+    }
 
     void NotifyBodyViews()
     {
-        foreach (var p in new[] { nameof(RequestIsJson), nameof(ResponseIsJson), nameof(RequestIsText), nameof(ResponseIsText), nameof(HasResponseImage) })
+        foreach (var p in new[] { nameof(RequestIsJson), nameof(ResponseIsJson), nameof(RequestIsText), nameof(ResponseIsText), nameof(HasResponseImage), nameof(HasJsonTree) })
             OnPropertyChanged(p);
     }
 
@@ -305,10 +368,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ? (IsPaused ? "Paused " : "Recording ") + (DateTime.Now - t).ToString(@"mm\:ss") : "";
         RecordPillText = IsCapturing && _engine.CaptureStartedAt is { } t2
             ? "Stop  ·  " + (IsPaused ? "paused " : "") + (DateTime.Now - t2).ToString(@"mm\:ss") : "Record";
-        var visible = _all.Where(f => !f.Flow.IsTunnel).ToList();
-        var bytes = visible.Sum(f => (long)(f.Flow.ResponseBody?.Length ?? 0) + (f.Flow.RequestBody?.Length ?? 0));
+        var stats = Stats;
         var apps = SelectedKeys().Length;
-        FooterText = $"{(IsCapturing ? (IsPaused ? "Paused" : "Capturing") : "Not capturing")}  ·  {apps} app{(apps == 1 ? "" : "s")}  ·  {visible.Count} request{(visible.Count == 1 ? "" : "s")}  ·  {Formatting.Size(bytes)}"
+        // the counts first: a small window cuts the end, and the Record button already shows whether it is capturing
+        FooterText = $"{stats.Visible} request{(stats.Visible == 1 ? "" : "s")}  ·  {Formatting.Size(stats.Bytes)}  ·  {(IsCapturing ? (IsPaused ? "Paused" : "Capturing") : "Not capturing")}  ·  {apps} app{(apps == 1 ? "" : "s")}"
             + (IsCapturing ? $"  ·  {_engine.IgnoredConnections} other-app connections ignored" : "")
             + (DroppedFlows > 0 ? $"  ·  oldest {DroppedFlows} removed (keeps the latest {MaxFlows})" : "")
             + (AutoStopRemainingMinutes is { } left ? $"  ·  auto-stop in {left} min if idle" : "");
@@ -316,9 +379,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // ---------- apps ----------
+    /// <summary>Lists the running apps; tests replace it.</summary>
+    public static Func<Task<List<AppEntry>>> GetRunningApps { get; set; } = AppCatalog.GetRunningAsync;
+    bool _refreshingApps;
+
+    /// <summary>
+    /// Runs every 5 seconds from the timer (an async void handler): a failure must not end the app, and the next tick
+    /// simply tries again. A tick that comes while the previous list is still being read is skipped.
+    /// </summary>
     public async Task RefreshAppsAsync()
     {
-        var running = await AppCatalog.GetRunningAsync();
+        if (_refreshingApps) return;
+        _refreshingApps = true;
+        List<AppEntry> running;
+        try { running = await GetRunningApps(); }
+        catch (Exception ex) { ProxyLog.Write("could not list the running apps: " + ex.Message); return; }
+        finally { _refreshingApps = false; }
         if (running.Count == _running.Count && running.Select(r => r.Key).SequenceEqual(_running.Select(r => r.Key))) return;
         _running = running;
         RebuildApps();
@@ -368,7 +444,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     void OnFavoriteToggled(AppItemVm item)
     {
         if (!_favorites.Remove(item.Key)) _favorites[item.Key] = new AppEntry(item.Name, item.Key);
-        _store.Save(_favorites.Values);
+        if (_store.Save(_favorites.Values) is { } error) Fail("Could not save your favourite apps: " + error);
         RebuildApps();
     }
 
@@ -384,45 +460,155 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand] void ShowInstalledApps() => ShowInstalled = true;
 
     // ---------- flows ----------
-    public void AddFlow(Flow f)
+    public void AddFlow(Flow f) => AddFlows(new[] { f });
+
+    /// <summary>
+    /// Adds requests in order. The result is exactly what adding them one by one gives (the oldest beyond
+    /// <see cref="MaxFlows"/> are dropped; a dropped selected row hands the selection to the next row of the list;
+    /// with nothing selected the new request is selected), but the list, the selection and the inspector change once
+    /// per batch instead of once per request.
+    /// </summary>
+    public void AddFlows(IReadOnlyList<Flow> flows)
     {
-        if (IsCapturing && f.Source.Length == 0) _lastActivity = Now();   // replays and opened files do not count as activity
-        var vm = new FlowVm(f);
-        _all.Add(vm);
-        _byFlow[f] = vm;
-        if (_all.Count > MaxFlows) DropOldest(_all.Count - MaxFlows);
-        if (f.Process != null)
+        if (flows.Count == 0) return;
+        HoldInspector();
+        try
         {
-            var key = _selected.Keys.FirstOrDefault(k => AppMatcher.Matches(f.Process.Path, k));
-            if (key != null)
+            var added = new List<FlowVm>(flows.Count);
+            HashSet<string>? countedKeys = null;
+            foreach (var f in flows)
             {
-                _counts[key] = _counts.TryGetValue(key, out var c) ? c + 1 : 1;
-                foreach (var a in Favorites.Concat(Others).Where(a => a.Key == key)) a.Count = _counts[key];
+                if (IsCapturing && f.Source.Length == 0) _lastActivity = Now();   // replays and opened files do not count as activity
+                var vm = new FlowVm(f) { Seq = ++_seq };
+                vm.Listed = Passes(vm);
+                added.Add(vm);
+                if (f.Process != null)
+                {
+                    var key = _selected.Keys.FirstOrDefault(k => AppMatcher.Matches(f.Process.Path, k));
+                    if (key != null)
+                    {
+                        _counts[key] = _counts.TryGetValue(key, out var c) ? c + 1 : 1;
+                        (countedKeys ??= new()).Add(key);
+                    }
+                }
+            }
+            if (countedKeys != null)
+                foreach (var a in Favorites.Concat(Others).Where(a => countedKeys.Contains(a.Key))) a.Count = _counts[a.Key];
+
+            // Walk the combined list (current rows, then the new ones) as if they were added one at a time.
+            var existing = _all.Count;
+            FlowVm At(int i) => i < existing ? _all[i] : added[i - existing];
+            var sel = SelectedFlow;
+            var dropTo = 0;      // rows [0, dropTo) of the combined list are dropped
+            for (var i = existing; i < existing + added.Count; i++)
+            {
+                if (i + 1 - dropTo > MaxFlows)
+                {
+                    var gone = At(dropTo++);
+                    if (ReferenceEquals(gone, sel))
+                    {
+                        // The grid moves the selection to the next row of the list (the new request is not in it yet).
+                        sel = null;
+                        for (var j = dropTo; j < i; j++) if (At(j).Listed) { sel = At(j); break; }
+                    }
+                }
+                sel ??= At(i);
+            }
+
+            var droppedOld = Math.Min(dropTo, existing);
+            var droppedNew = dropTo - droppedOld;
+            var kept = droppedNew == 0 ? added : added.GetRange(droppedNew, added.Count - droppedNew);
+            // Rows of the list that are dropped are its first rows (the list keeps the order of _all).
+            var removeFromList = 0;
+            while (removeFromList < Flows.Count && Flows[removeFromList].Seq < (dropTo < existing ? _all[dropTo].Seq : kept.Count > 0 ? kept[0].Seq : long.MaxValue))
+                removeFromList++;
+            for (var i = 0; i < droppedOld; i++) { _byFlow.Remove(_all[i].Flow); _all[i].Listed = false; }
+            if (droppedOld > 0) _all.RemoveRange(0, droppedOld);
+            for (var i = 0; i < droppedNew; i++) added[i].Listed = false;
+            foreach (var vm in kept) { _all.Add(vm); _byFlow[vm.Flow] = vm; }
+            DroppedFlows += dropTo;
+            _statsDirty = true;
+
+            if (removeFromList > 0 && removeFromList == Flows.Count)
+            {
+                // Every row is replaced (for example a large file was opened): one Reset instead of thousands of events.
+                Flows.ReplaceAll(kept.Where(v => v.Listed));
+                SelectedFlow = sel;
+            }
+            else
+            {
+                if (ReferenceEquals(SelectedFlow, sel))
+                {
+                    // Same order as before: old rows out, then new rows in (the grid handles it fastest this way).
+                    for (var i = 0; i < removeFromList; i++) Flows.RemoveAt(0);
+                    foreach (var vm in kept) if (vm.Listed) Flows.Add(vm);
+                }
+                else
+                {
+                    foreach (var vm in kept) if (vm.Listed) Flows.Add(vm);
+                    SelectedFlow = sel;     // before removing, so the grid never picks a row itself
+                    for (var i = 0; i < removeFromList; i++) Flows.RemoveAt(0);
+                }
             }
         }
-        if (Passes(vm)) Flows.Add(vm);
+        finally { ReleaseInspector(); }
         NotifyCounts();
-        SelectedFlow ??= vm;
     }
 
     void UpdateFlow(Flow f)
     {
         if (!_byFlow.TryGetValue(f, out var vm)) return;
         vm.Refresh();
+        _statsDirty = true;
+        // The answer can change whether the request passes the filter (Errors, JSON, a status or body search).
+        var passes = Passes(vm);
+        if (passes && !vm.Listed)
+        {
+            var at = Flows.SearchSeq(vm.Seq);
+            if (at < 0) Flows.Insert(~at, vm);
+            vm.Listed = true;
+        }
+        else if (!passes && vm.Listed && !ReferenceEquals(vm, SelectedFlow))   // the request being inspected stays until the next search
+        {
+            var at = Flows.SearchSeq(vm.Seq);
+            if (at >= 0) Flows.RemoveAt(at);
+            vm.Listed = false;
+        }
         if (SelectedFlow == vm) LoadInspector();
         NotifyCounts();
     }
 
-    void DropOldest(int n)
+    // ---------- requests arriving from the proxy ----------
+    readonly System.Collections.Concurrent.ConcurrentQueue<(Flow Flow, bool Started)> _incoming = new();
+    int _drainQueued;
+
+    /// <summary>
+    /// Called on proxy threads. Requests and their answers are queued and handled together in one job on the screen
+    /// thread, in the order they happened, so a burst of traffic updates the list once.
+    /// </summary>
+    public void QueueFromEngine(Flow f, bool started)
     {
-        for (var i = 0; i < n; i++)
+        _incoming.Enqueue((f, started));
+        if (Interlocked.Exchange(ref _drainQueued, 1) == 0) Dispatcher.UIThread.Post(DrainIncoming);
+    }
+
+    void DrainIncoming()
+    {
+        Volatile.Write(ref _drainQueued, 0);
+        var batch = new List<Flow>();
+        HashSet<Flow>? pending = null;
+        HoldInspector();
+        try
         {
-            var old = _all[i];
-            _byFlow.Remove(old.Flow);
-            Flows.Remove(old);
+            while (_incoming.TryDequeue(out var item))
+            {
+                if (item.Started) { batch.Add(item.Flow); (pending ??= new()).Add(item.Flow); }
+                else if (pending == null || !pending.Contains(item.Flow)) UpdateFlow(item.Flow);
+                // else: the request is still waiting in this batch; it is added with its answer already in it
+            }
+            AddFlows(batch);
         }
-        _all.RemoveRange(0, n);
-        DroppedFlows += n;
+        finally { ReleaseInspector(); }
     }
 
     /// <summary>Counts are recomputed once per burst of traffic, not once per request.</summary>
@@ -442,15 +628,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Tick();
     }
 
-    bool Passes(FlowVm f) =>
-        (ShowTunnels || !f.Flow.IsTunnel) && FlowFilter.Matches(f.Flow, FilterKind) && FlowFilter.MatchesText(f.Flow, FilterText);
+    bool Passes(FlowVm f) => _matcher(f.Flow, ShowTunnels);
+
+    Func<Flow, bool, bool> _matcher = (f, tunnels) => tunnels || !f.IsTunnel;
+    void BuildMatcher()
+    {
+        var kind = FilterKind;
+        var text = FlowFilter.CompileText(FilterText);
+        _matcher = (f, tunnels) => (tunnels || !f.IsTunnel) && FlowFilter.Matches(f, kind) && text(f);
+    }
 
     void ApplyFilter()
     {
-        var keep = SelectedFlow;
-        Flows.Clear();
-        foreach (var f in _all.Where(Passes)) Flows.Add(f);
-        if (keep != null && Flows.Contains(keep)) SelectedFlow = keep;
+        BuildMatcher();
+        HoldInspector();
+        try
+        {
+            var keep = SelectedFlow;
+            var rows = new List<FlowVm>(_all.Count);
+            foreach (var f in _all) { f.Listed = Passes(f); if (f.Listed) rows.Add(f); }
+            Flows.ReplaceAll(rows);
+            if (keep != null && keep.Listed) SelectedFlow = keep;
+        }
+        finally { ReleaseInspector(); }
         NotifyEmptyState();
     }
 
@@ -469,11 +669,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await ShowToast(message);
     }
 
+    /// <summary>Cancels and disposes the previous source (its waits end as cancelled) and stores a new one.</summary>
+    static CancellationToken Renew(ref CancellationTokenSource? cts)
+    {
+        cts?.Cancel(); cts?.Dispose();
+        cts = new CancellationTokenSource();
+        return cts.Token;
+    }
+
+    static void CancelAndDispose(ref CancellationTokenSource? cts)
+    {
+        cts?.Cancel(); cts?.Dispose();
+        cts = null;
+    }
+
     public async Task ShowToast(string message)
     {
-        _toastCts?.Cancel();
-        _toastCts = new CancellationTokenSource();
-        var token = _toastCts.Token;
+        var token = Renew(ref _toastCts);
         Toast = message;
         Notify(message, NoticeKind.Success);
         try { await Task.Delay(2500, token); Toast = ""; } catch (TaskCanceledException) { }
@@ -493,8 +705,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand] Task CopyCurl() => Sel == null ? Task.CompletedTask : Copy(CurlBuilder.Build(Sel, M), "cURL copied");
     [RelayCommand] Task CopyJwt() => JwtText.Length == 0 ? Task.CompletedTask : Copy(JwtText, "Token details copied");
 
-    public bool PostmanConnected => !string.IsNullOrEmpty(Settings.PostmanWorkspaceId) && !string.IsNullOrEmpty(PostmanSetup.GetKey());
-
     [RelayCommand]
     async Task SendToPostman()
     {
@@ -511,7 +721,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         var flow = Sel;
         Toast = "Saving to Postman…";
-        var r = await PostmanSetup.ClientFactory(key).SaveRequestAsync(Settings.PostmanWorkspaceId, Settings.PostmanCollection, flow, M);
+        using var client = PostmanSetup.ClientFactory(key);
+        var r = await client.SaveRequestAsync(Settings.PostmanWorkspaceId, Settings.PostmanCollection, flow, M);
         if (r.Ok)
         {
             Status = $"{r.Message} (workspace {Settings.PostmanWorkspaceName}). Open it in Postman and press Send.";
@@ -549,8 +760,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await Ui.EditAsync(m);
         if (!m.Accepted) return;
         if (!Uri.TryCreate(m.Url, UriKind.Absolute, out _)) { await ShowToast("That URL is not valid."); return; }
-        var headers = m.Headers.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Contains(':'))
-            .Select(l => { var i = l.IndexOf(':'); return new KeyValuePair<string, string>(l[..i].Trim(), l[(i + 1)..].Trim()); }).ToList();
+        var headers = Formatting.ParseHeaders(m.Headers);
         var r = await Replayer.SendAsync(_engine.NextId(), m.Method.Trim().ToUpperInvariant(), m.Url.Trim(), headers,
             m.Body.Length > 0 ? System.Text.Encoding.UTF8.GetBytes(m.Body) : null, "Resent");
         AddFlow(r);
@@ -571,10 +781,26 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (Ui == null) return;
         var flows = _all.Where(f => !f.Flow.IsTunnel).Select(f => f.Flow).ToList();
         if (flows.Count == 0) { await ShowToast("Nothing to save yet."); return; }
-        var path = await Ui.PickSaveFileAsync($"TrafficScope-{DateTime.Now:yyyyMMdd-HHmm}.har");
+        var path = await Ui.PickSaveFileAsync($"Tapline-{DateTime.Now:yyyyMMdd-HHmm}.har");
         if (path == null) return;
-        await File.WriteAllTextAsync(path, HarExporter.Build(flows, M));
-        await ShowToast($"Saved {flows.Count} requests" + (M ? " (secrets masked)" : ""));
+        var mask = M;
+        try
+        {
+            // Built and written off the screen thread (a full session can be large), to a temporary file first so a
+            // failure never leaves half a file under the chosen name.
+            await Task.Run(() =>
+            {
+                var tmp = path + ".part";
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None)) HarExporter.Write(flows, mask, fs);
+                AtomicFile.Replace(tmp, path);
+            });
+            Say($"Saved {flows.Count} requests" + (mask ? " (secrets masked)" : "") + $" to {Path.GetFileName(path)}.", NoticeKind.Success, path);
+        }
+        catch (Exception ex)
+        {
+            try { File.Delete(path + ".part"); } catch { }
+            Fail("Could not save the HAR file. " + ex.Message);
+        }
     }
 
     /// <summary>Opens a saved session or any HAR file and adds its requests to the list.</summary>
@@ -591,9 +817,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             var flows = await Task.Run(() => HarImporter.Parse(File.ReadAllText(path), _engine.NextId));
             if (flows.Count == 0) { Say("That file has no requests in it.", NoticeKind.Warning); return; }
             var first = _all.Count;
-            foreach (var f in flows) AddFlow(f);
+            var droppedBefore = DroppedFlows;     // counts the whole session, so only the difference is from this file
+            AddFlows(flows);
             if (FilterText.Length > 0 || FilterKind != FlowFilterKind.All) ClearFilters();
-            SelectedFlow = _all.Count > 0 ? _all[Math.Min(Math.Max(0, first - DroppedFlows), _all.Count - 1)] : null;
+            SelectedFlow = _all.Count > 0 ? _all[Math.Min(Math.Max(0, first - (DroppedFlows - droppedBefore)), _all.Count - 1)] : null;
             Say($"Opened {flows.Count} request{(flows.Count == 1 ? "" : "s")} from {Path.GetFileName(path)}."
                 + (flows.Count > MaxFlows ? $" Only the latest {MaxFlows} are kept." : ""), NoticeKind.Success);
         }
@@ -664,7 +891,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void SaveSettings()
     {
-        _settingsStore.Save(Settings);
+        if (_settingsStore.Save(Settings) is { } error) Fail("Could not save your settings: " + error);
         _engine.ApplySettings(Settings);
         OnPropertyChanged(nameof(RulesSummary)); OnPropertyChanged(nameof(HasRules));
         OnPropertyChanged(nameof(MaskSecrets)); OnPropertyChanged(nameof(ShowTunnels));
@@ -711,6 +938,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (CertTrusted)
         {
             await CheckCertAsync();
+            if (CertTrusted) await Task.Run(() => CertificateService.RemoveOld(FavoritesStore.DataDir));   // left when its prompt was cancelled
             if (CertTrusted) { Status = "Certificate verified: installed and trusted on this computer."; return; }
         }
         _engine.EnsureRootCertificate();
@@ -718,13 +946,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var (ok, msg) = await Task.Run(() => CertificateService.Install(_engine.RootCertificate!, FavoritesStore.DataDir));
         await CheckCertAsync();
         if (CertTrusted) Say("Certificate installed and trusted. Pick apps and press Record.", NoticeKind.Success);
-        else Fail("Certificate is not trusted yet" + (ok ? ". If it still is not trusted: open Keychain Access, login keychain, double-click TrafficScope Root CA, Trust, When using this certificate: Always Trust." : ". " + msg));
+        else Fail("Certificate is not trusted yet" + (ok ? ". If it still is not trusted: open Keychain Access, login keychain, double-click \"Tapline Root CA\", Trust, When using this certificate: Always Trust." : ". " + msg));
     }
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         _appTimer.Stop(); _clock.Stop();
-        if (IsCapturing || ProxyStillOn) SystemProxy.Disable();
+        CancelAndDispose(ref _watchCts); CancelAndDispose(ref _toastCts); CancelAndDispose(ref _noticeCts);
+        SwitchProxyOffOnQuit();
         _engine.Dispose();
+        ResponseImage = null;   // frees the last bitmap
     }
 }

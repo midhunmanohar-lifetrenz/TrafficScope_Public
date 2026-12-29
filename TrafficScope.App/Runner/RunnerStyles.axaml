@@ -1,0 +1,39 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner">
+  <!-- Styles of the Runner pages and dialogs. Colours and base classes come from App.axaml. -->
+  <Style Selector="ListBox.tree ListBoxItem"><Setter Property="MinHeight" Value="26" /><Setter Property="Padding" Value="4,0" /></Style>
+  <!-- the names of the requests start on one line, whatever the method -->
+  <Style Selector="ListBox.tree Border.method"><Setter Property="MinWidth" Value="39" /></Style>
+  <Style Selector="ListBox.tree Border.method TextBlock"><Setter Property="FontSize" Value="10.5" /></Style>
+  <Style Selector="ListBox.tree Button.icon"><Setter Property="Width" Value="22" /><Setter Property="Height" Value="22" /><Setter Property="Padding" Value="2" /></Style>
+  <Style Selector="ListBox.tree Button.treeMore"><Setter Property="Opacity" Value="0" /></Style>
+  <Style Selector="ListBox.tree ListBoxItem:pointerover Button.treeMore, ListBox.tree ListBoxItem:selected Button.treeMore, ListBox.tree Button.treeMore:focus"><Setter Property="Opacity" Value="1" /></Style>
+  <Style Selector="ListBox.tree Button.treeMore Path"><Setter Property="Stretch" Value="Uniform" /><Setter Property="Width" Value="14" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Button.secondary:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /></Style>
+  <!-- all tabs of the request editor stay in sight: a narrow window puts them on two lines -->
+  <Style Selector="TabControl.sheet.wrapTabs"><Setter Property="ItemsPanel"><ItemsPanelTemplate><WrapPanel LineSpacing="4" /></ItemsPanelTemplate></Setter></Style>
+  <Style Selector="TabControl.wrapTabs /template/ ScrollViewer#PART_TabScroll"><Setter Property="HorizontalScrollBarVisibility" Value="Disabled" /></Style>
+  <Style Selector="Path.chevron">
+    <Setter Property="Stroke" Value="{DynamicResource Muted}" /><Setter Property="StrokeThickness" Value="1.5" /><Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="Stretch" Value="Uniform" /><Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.glyph">
+    <Setter Property="Stroke" Value="{DynamicResource Muted}" /><Setter Property="StrokeThickness" Value="1.4" /><Setter Property="Width" Value="12" /><Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Stretch" Value="Uniform" />
+  </Style>
+  <Style Selector="Border.varCard">
+    <!-- one variable or check: rows under each other with a line between them, no box in a box -->
+    <Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="Padding" Value="0,0,0,8" /><Setter Property="Margin" Value="0,0,0,8" />
+  </Style>
+  <Style Selector="Border.dirtyDot"><Setter Property="Width" Value="8" /><Setter Property="Height" Value="8" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Background" Value="{DynamicResource Ok}" /></Style>
+  <Style Selector="Border.dirtyDot.on"><Setter Property="Background" Value="{DynamicResource ChipUnknownFg}" /></Style>
+  <!-- production is impossible to miss -->
+  <Style Selector="Border.envPill">
+    <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="{DynamicResource ControlLine}" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" /><Setter Property="Padding" Value="8,0,0,0" />
+  </Style>
+  <Style Selector="Border.envPill.production"><Setter Property="Background" Value="{DynamicResource ChipFailedBg}" /><Setter Property="BorderBrush" Value="{DynamicResource Danger}" /></Style>
+  <Style Selector="Border.envPill.production TextBlock.envLabel"><Setter Property="Foreground" Value="{DynamicResource ChipFailedFg}" /></Style>
+  <Style Selector="Border.envPill ComboBox"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="MinHeight" Value="26" /></Style>
+  <Style Selector="Border.envPill.production ComboBox"><Setter Property="Foreground" Value="{DynamicResource ChipFailedFg}" /></Style>
+</Styles>

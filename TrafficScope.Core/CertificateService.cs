@@ -5,10 +5,14 @@ namespace TrafficScope.Core;
 
 public static class CertificateService
 {
-    public const string RootName = "TrafficScope Root CA";
+    public const string RootName = "Tapline Root CA";
+    /// <summary>The certificate of versions before the rename, with its own key file. Replaced by a new one, then removed.</summary>
+    public const string OldRootName = "TrafficScope Root CA";
 
-    public static string ExportPath(string dataDir) => Path.Combine(dataDir, "TrafficScopeRootCA.cer");
-    public static string KeyPath(string dataDir) => Path.Combine(dataDir, "rootCert.pfx");
+    public static string ExportPath(string dataDir) => Path.Combine(dataDir, "TaplineRootCA.cer");
+    public static string KeyPath(string dataDir) => Path.Combine(dataDir, "TaplineRootCA.pfx");
+    public static string OldExportPath(string dataDir) => Path.Combine(dataDir, "TrafficScopeRootCA.cer");
+    public static string OldKeyPath(string dataDir) => Path.Combine(dataDir, "rootCert.pfx");
 
     /// <summary>Password of key files written before 0.3.3, and of isolated test folders.</summary>
     public const string LegacyPassword = "trafficscope-local";
@@ -93,24 +97,69 @@ public static class CertificateService
     {
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                using var store = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
-                store.Open(OpenFlags.ReadWrite);
-                foreach (var c in store.Certificates.Find(X509FindType.FindByThumbprint, cert.Thumbprint, false)) store.Remove(c);
-            }
-            else
-            {
-                var file = ExportPath(dataDir);
-                File.WriteAllBytes(file, cert.Export(X509ContentType.Cert));
-                var keychain = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Keychains", "login.keychain-db");
-                RunSecurity("remove-trusted-cert", file);
-                RunSecurity("delete-certificate", "-Z", cert.Thumbprint, keychain);
-            }
-            return IsTrusted(cert) ? (false, "The certificate is still trusted. Approve the system prompt, or remove TrafficScope Root CA in Keychain Access.")
-                : (true, "Certificate removed. HTTPS can no longer be read until you install it again.");
+            var oldGone = RemoveOld(dataDir);
+            return RemoveResult(RemoveTrust(cert, ExportPath(dataDir)), oldGone);
         }
         catch (Exception ex) { return (false, ex.Message); }
+    }
+
+    internal static (bool Ok, string Message) RemoveResult(bool gone, bool oldGone) => (gone, oldGone) switch
+    {
+        (true, true) => (true, "Certificate removed. HTTPS can no longer be read until you install it again."),
+        (true, false) => (false, "The old certificate \"" + OldRootName + "\" may still be trusted. Try again and approve the system prompt, or remove it in " + Where + "."),
+        _ => (false, "The certificate is still trusted. Approve the system prompt, or remove \"" + RootName + "\" in " + Where + "."),
+    };
+
+    static string Where => OperatingSystem.IsWindows() ? "certmgr.msc, Trusted Root Certification Authorities" : "Keychain Access";
+
+    /// <summary>True when the computer no longer trusts the certificate.</summary>
+    static bool RemoveTrust(X509Certificate2 cert, string file)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            using var store = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
+            store.Open(OpenFlags.ReadWrite);
+            foreach (var c in store.Certificates.Find(X509FindType.FindByThumbprint, cert.Thumbprint, false)) store.Remove(c);
+        }
+        else
+        {
+            File.WriteAllBytes(file, cert.Export(X509ContentType.Cert));
+            var keychain = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Keychains", "login.keychain-db");
+            RunSecurity("remove-trusted-cert", file);
+            RunSecurity("delete-certificate", "-Z", cert.Thumbprint, keychain);
+        }
+        return !IsTrusted(cert);
+    }
+
+    /// <summary>
+    /// Stops trusting the certificate from before the rename, then deletes its key. When that is refused (a cancelled
+    /// prompt) the files stay, so it is tried again the next time. True when nothing of it is left.
+    /// </summary>
+    public static bool RemoveOld(string dataDir) => RemoveOld(dataDir, () => SecretStore.Get(PasswordName), c => RemoveTrust(c, OldExportPath(dataDir)));
+
+    public static bool RemoveOld(string dataDir, Func<string?> getSecret, Func<X509Certificate2, bool> removeTrust)
+    {
+        var cer = OldExportPath(dataDir); var pfx = OldKeyPath(dataDir);
+        try
+        {
+            if (!File.Exists(cer) && !File.Exists(pfx)) return true;
+            using var old = LoadOld(cer, pfx, getSecret);
+            // Not readable or not ours: we cannot tell which certificate to stop trusting, so keep the files.
+            if (old == null || !old.Subject.Contains(OldRootName, StringComparison.Ordinal) || !removeTrust(old)) return false;
+            File.Delete(pfx);
+            File.Delete(cer);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>From the key file when it opens (the certificate that was really in use), else from the exported copy.</summary>
+    static X509Certificate2? LoadOld(string cer, string pfx, Func<string?> getSecret)
+    {
+        if (File.Exists(pfx))
+            foreach (var password in new[] { getSecret(), LegacyPassword })
+                try { if (!string.IsNullOrEmpty(password)) return X509CertificateLoader.LoadPkcs12FromFile(pfx, password); } catch { }
+        try { return File.Exists(cer) ? X509CertificateLoader.LoadCertificateFromFile(cer) : null; } catch { return null; }
     }
 
     static int RunSecurity(params string[] args)
@@ -158,6 +207,7 @@ public static class CertificateService
                 using var store = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
                 store.Open(OpenFlags.ReadWrite);
                 store.Add(X509CertificateLoader.LoadCertificateFromFile(file));
+                RemoveOld(dataDir);
                 return (true, "Certificate installed for the current user.");
             }
             // Trust for the current user (login keychain). Run as the user, not via an admin script:
@@ -169,7 +219,7 @@ public static class CertificateService
             using var p = Process.Start(psi)!;
             var err = p.StandardError.ReadToEnd();
             p.WaitForExit();
-            if (p.ExitCode == 0) return (true, "Done.");
+            if (p.ExitCode == 0) { RemoveOld(dataDir); return (true, "Done."); }
             return (false, err.Contains("canceled", StringComparison.OrdinalIgnoreCase) || err.Contains("denied", StringComparison.OrdinalIgnoreCase)
                 ? "macOS did not get your approval. Press Install certificate again and approve the macOS password or Touch ID prompt."
                 : err.Trim());
@@ -184,6 +234,9 @@ public static class CertificateService
 
 public static class MacShell
 {
+    /// <summary>Single-quotes a word for a POSIX shell (a quote inside becomes '\'').</summary>
+    public static string Quote(string s) => "'" + s.Replace("'", "'\\''") + "'";
+
     public static (bool Ok, string Message) RunAdmin(string shellScript, string prompt)
     {
         var escaped = shellScript.Replace("\\", "\\\\").Replace("\"", "\\\"");

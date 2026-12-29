@@ -1,7 +1,3 @@
-using System.Collections.ObjectModel;
-using Avalonia.Media.Imaging;
-using Avalonia.Threading;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TrafficScope.Core;
 

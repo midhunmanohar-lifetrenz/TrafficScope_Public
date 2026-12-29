@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.CollectionEditorView" x:DataType="r:CollectionEditorVm">
+  <UserControl.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" /></UserControl.Styles>
+  <Border Classes="card">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,12,Auto" Margin="0,0,0,8">
+        <TextBox x:Name="NameBox" Text="{Binding Name}" FontWeight="SemiBold" AutomationProperties.Name="Name" Watermark="Name" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"><Border Classes="dirtyDot" Classes.on="{Binding IsDirty}" VerticalAlignment="Center" /><TextBlock x:Name="StateText" Text="{Binding StateText}" Classes="caption" VerticalAlignment="Center" /></StackPanel>
+      </Grid>
+      <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding HasSaveError}" Margin="0,0,0,12"><SelectableTextBlock x:Name="SaveErrorText" Text="{Binding SaveError}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ChipFailedFg}" /></Border>
+      <ScrollViewer><StackPanel Spacing="12" Margin="0,0,12,0">
+        <TextBlock Text="{Binding CountText}" Classes="caption" />
+        <TextBlock Text="Variables" Classes="cardTitle" />
+        <TextBlock Text="The data file wins over the environment, and the environment wins over these values." Classes="caption" TextWrapping="Wrap" />
+        <r:VariablesEditor x:Name="VariablesView" DataContext="{Binding Variables}" />
+        <Border Classes="divider" />
+        <TextBlock Text="Sign-in for all requests" Classes="cardTitle" />
+        <r:AuthEditor x:Name="AuthView" DataContext="{Binding Auth}" />
+        <StackPanel IsVisible="{Binding HasScripts}" Spacing="6">
+          <Border Classes="divider" Margin="0,0,0,6" />
+          <TextBlock Text="Scripts that are not run" Classes="cardTitle" />
+          <TextBlock Text="Tapline does not run scripts. They are kept and exported again." Classes="caption" TextWrapping="Wrap" />
+          <Border Classes="codeBlock" Padding="2"><TextBox Classes="mono" Text="{Binding ScriptText, Mode=OneWay}" MaxHeight="220" /></Border>
+        </StackPanel>
+      </StackPanel></ScrollViewer>
+    </DockPanel>
+  </Border>
+</UserControl>

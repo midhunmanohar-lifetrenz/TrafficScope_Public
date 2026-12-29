@@ -1,0 +1,212 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.RunSetupView" x:DataType="r:RunSetupVm">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" />
+    <StyleInclude Source="avares://TrafficScope/Runner/RunStyles.axaml" />
+  </UserControl.Styles>
+  <DockPanel>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,12">
+      <StackPanel Spacing="1">
+        <TextBlock x:Name="SetupTitle" Text="{Binding Title}" Classes="pageTitle" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="Send one request for every row of a data file. Nothing is sent before you press Start run." Classes="subtitle" TextWrapping="Wrap" />
+      </StackPanel>
+      <ItemsControl x:Name="StepList" Grid.Column="1" ItemsSource="{Binding Steps}" VerticalAlignment="Center">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="r:StepVm">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Border Classes="step" Classes.done="{Binding IsDone}" Classes.now="{Binding IsNow}"><TextBlock Text="{Binding Number}" /></Border>
+            <TextBlock Text="{Binding Label}" Classes="stepLabel" Classes.now="{Binding IsNow}" VerticalAlignment="Center" />
+          </StackPanel>
+        </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Grid>
+
+    <ScrollViewer x:Name="SetupScroll" Classes="autohide" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-14,0">
+      <!-- the scroll bar runs in the page margin, not over the panels -->
+      <Grid x:Name="SetupGrid" Margin="0,0,14,0" ColumnDefinitions="*,320" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+        <StackPanel x:Name="MainColumn" Spacing="12">
+
+          <!-- 1: what is sent, where, and with which data -->
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Request and data file" Classes="cardTitle" VerticalAlignment="Center" />
+                <Button x:Name="EditRequestButton" Grid.Column="1" Classes="ghost small" Content="Edit request" Command="{Binding EditRequestCommand}" IsVisible="{Binding HasRequest}" />
+              </Grid>
+              <Border x:Name="RerunBanner" Classes="banner info" IsVisible="{Binding IsRerun}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <StackPanel><TextBlock Text="Re-run of failed rows" FontWeight="SemiBold" FontSize="13" /><TextBlock x:Name="RerunText" Text="{Binding RerunText}" TextWrapping="Wrap" FontSize="12" /></StackPanel>
+                <Button x:Name="CancelRerunButton" Grid.Column="1" Classes="secondary small" Content="Cancel re-run" Command="{Binding CancelRerunCommand}" VerticalAlignment="Top" /></Grid></Border>
+              <TextBlock x:Name="NoCollectionsText" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding NoCollections}"
+                         Text="There are no collections yet. Import or create one on the Collections page, or add a captured request to a collection." />
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                <StackPanel><TextBlock Text="Collection" Classes="fieldLabel" />
+                  <ComboBox x:Name="RunCollectionBox" IsEnabled="{Binding !IsRerun}" ItemsSource="{Binding Collections}" SelectedItem="{Binding Collection}" HorizontalAlignment="Stretch" PlaceholderText="Choose" AutomationProperties.Name="Collection to run" /></StackPanel>
+                <StackPanel Grid.Column="1"><TextBlock Text="Request" Classes="fieldLabel" />
+                  <ComboBox x:Name="RunRequestBox" IsEnabled="{Binding !IsRerun}" ItemsSource="{Binding Requests}" SelectedItem="{Binding Request}" HorizontalAlignment="Stretch" PlaceholderText="Choose" AutomationProperties.Name="Request to run" /></StackPanel>
+                <StackPanel Grid.Column="2">
+                  <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Environment" Classes="fieldLabel" /><Border x:Name="SetupProductionMark" Classes="mark" IsVisible="{Binding EnvironmentIsProduction}" Margin="0,-2,0,4"><TextBlock Text="PRODUCTION" /></Border></StackPanel>
+                  <ComboBox x:Name="RunEnvironmentBox" IsEnabled="{Binding !IsRerun}" ItemsSource="{Binding Environments}" SelectedItem="{Binding Environment}" HorizontalAlignment="Stretch" AutomationProperties.Name="Environment to run in" /></StackPanel>
+              </Grid>
+              <Border x:Name="UnsavedBanner" Classes="banner warning" IsVisible="{Binding HasUnsavedText}"><TextBlock Text="{Binding UnsavedText}" TextWrapping="Wrap" FontSize="12" /></Border>
+              <CheckBox x:Name="ScriptsBox" IsChecked="{Binding AcknowledgeScripts}" IsVisible="{Binding HasScripts}"><TextBlock Text="{Binding ScriptText}" TextWrapping="Wrap" FontSize="13" /></CheckBox>
+              <Border Classes="target"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock x:Name="FileNameText" Text="{Binding FileName}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FileName}" />
+                  <TextBlock x:Name="FileSummaryText" Text="{Binding FileSummary}" Classes="caption" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Button x:Name="ReloadFileButton" Classes="secondary small" Content="Reload" Command="{Binding ReloadFileCommand}" IsVisible="{Binding CanReload}" ToolTip.Tip="Read the file again from the disk" />
+                  <Button x:Name="SendOnceButton" Classes="secondary small" Content="No file: send once" Command="{Binding UseNoFileCommand}" IsVisible="{Binding CanSendOnce}" ToolTip.Tip="Send the saved request one time, after the same check and confirmation" />
+                  <Button x:Name="ChooseFileButton" Classes="tonal small" Content="Choose file" Command="{Binding ChooseFileCommand}" IsVisible="{Binding !IsRerun}" />
+                </StackPanel>
+              </Grid></Border>
+              <TextBlock Text="Reading the file" Classes="caption" IsVisible="{Binding IsReading}" />
+              <Border Classes="banner error" IsVisible="{Binding FileIsBad}"><TextBlock x:Name="FileErrorText" Text="{Binding FileErrorText}" TextWrapping="Wrap" FontSize="12" /></Border>
+              <Border Classes="banner warning" IsVisible="{Binding HasFileWarnings}"><TextBlock x:Name="FileWarningText" Text="{Binding FileWarningText}" TextWrapping="Wrap" FontSize="12" /></Border>
+              <Border Classes="banner error" IsVisible="{Binding FileChangedOnDisk}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock x:Name="FileChangedText" Text="The file was changed after it was loaded here. Load it again, so you send what you see in it now." TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="secondary small" Content="Load again" Command="{Binding ReloadFileCommand}" /></Grid></Border>
+            </StackPanel>
+          </Border>
+
+          <!-- 2: columns -->
+          <Border x:Name="ColumnsCard" Classes="card" IsVisible="{Binding HasColumns}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Match columns to variables" Classes="cardTitle" />
+              <TextBlock Text="A column fills the variable with the same name. Key marks the columns that identify a record, so it is never sent twice." Classes="caption" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="2*,2*,1.4*,1.6*,62,40" ColumnSpacing="8" Margin="0,4,10,0">
+                <TextBlock Text="Column and row 1" Classes="fieldLabel" /><TextBlock Grid.Column="1" Text="Variable" Classes="fieldLabel" /><TextBlock Grid.Column="2" Text="Type" Classes="fieldLabel" />
+                <TextBlock Grid.Column="3" Text="If empty" Classes="fieldLabel" /><TextBlock Grid.Column="4" Text="Required" Classes="fieldLabel" HorizontalAlignment="Center" /><TextBlock Grid.Column="5" Text="Key" Classes="fieldLabel" HorizontalAlignment="Center" />
+              </Grid>
+              <Border Classes="divider" />
+              <ListBox x:Name="ColumnList" Classes="plain" ItemsSource="{Binding Columns}" MaxHeight="320" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Columns of the data file">
+                <ListBox.ItemTemplate><DataTemplate x:DataType="r:RunColumnVm">
+                  <Grid ColumnDefinitions="2*,2*,1.4*,1.6*,62,40" ColumnSpacing="8" RowDefinitions="Auto,Auto" Margin="0,3,10,5">
+                    <StackPanel VerticalAlignment="Center" Spacing="3">
+                      <TextBlock Text="{Binding Column}" Classes="mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Column}" />
+                      <TextBlock Text="{Binding Sample}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Sample}" />
+                    </StackPanel>
+                    <ComboBox x:Name="VariableBox" Grid.Column="1" Classes="cell" ItemsSource="{Binding Choices}" SelectedItem="{Binding Variable}" AutomationProperties.Name="{Binding Column, StringFormat='Variable for {0}'}" />
+                    <ComboBox x:Name="TypeBox" Grid.Column="2" Classes="cell" ItemsSource="{Binding Types}" SelectedItem="{Binding Type}" IsEnabled="{Binding IsUsed}" AutomationProperties.Name="{Binding Column, StringFormat='Type of {0}'}" />
+                    <ComboBox x:Name="EmptyBox" Grid.Column="3" Classes="cell" ItemsSource="{Binding EmptyOptions}" SelectedItem="{Binding EmptyChoice}" IsEnabled="{Binding IsUsed}" AutomationProperties.Name="{Binding Column, StringFormat='If {0} is empty'}" />
+                    <CheckBox x:Name="RequiredBox" Grid.Column="4" Classes="cell" IsChecked="{Binding Required}" IsEnabled="{Binding IsUsed}" AutomationProperties.Name="{Binding Column, StringFormat='{}{0} is required'}" />
+                    <CheckBox x:Name="KeyBox" Grid.Column="5" Classes="cell" IsChecked="{Binding IsKey}" AutomationProperties.Name="{Binding Column, StringFormat='{}{0} identifies a record'}" />
+                    <TextBlock Grid.Row="1" Grid.ColumnSpan="6" Text="{Binding Note}" Classes="caption" Classes.noteError="{Binding HasError}" TextWrapping="Wrap" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,4,0,0" />
+                  </Grid>
+                </DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <StackPanel Spacing="6" IsVisible="{Binding HasOtherVariables}" Margin="0,4,0,0">
+                <TextBlock Text="Not from the file: the same for every row" Classes="fieldLabel" />
+                <ItemsControl x:Name="OtherVariables" ItemsSource="{Binding OtherVariables}">
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="r:VariableUseVm">
+                    <Grid ColumnDefinitions="188,130,*" ColumnSpacing="8" Margin="0,2" AutomationProperties.Name="{Binding FullText}">
+                      <TextBlock Text="{Binding Display}" Classes="mono" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Display}" />
+                      <Border Grid.Column="1" Classes="statusChip" Classes.success="{Binding IsEnvironment}" Classes.accent="{Binding IsCollection}" Classes.unknown="{Binding IsSecret}" Classes.exists="{Binding IsOpen}" Classes.failed="{Binding IsProblem}" VerticalAlignment="Center"><TextBlock Text="{Binding Source}" FontSize="11" /></Border>
+                      <Panel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Value}" Classes="caption" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasValue}" ToolTip.Tip="{Binding Value}" />
+                        <TextBlock Text="{Binding Note}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !HasValue}" />
+                      </Panel>
+                    </Grid>
+                  </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 3: check -->
+          <Border x:Name="CheckCard" Classes="card" IsVisible="{Binding FileIsGood}">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="Check before sending" Classes="cardTitle" />
+                  <TextBlock Text="Every request is built and checked. Nothing is sent." Classes="caption" TextWrapping="Wrap" /></StackPanel>
+                <!-- the next step is the one filled button: this one until the rows are checked, then Start run -->
+                <Button x:Name="CheckButton" Grid.Column="1" Classes.secondary="{Binding HasCheck}" Classes.primary="{Binding !HasCheck}" Content="{Binding CheckTitle}" Command="{Binding CheckRowsCommand}" VerticalAlignment="Center" />
+              </Grid>
+              <ProgressBar Classes="run" IsIndeterminate="{Binding IsChecking}" IsVisible="{Binding IsChecking}" />
+              <Border Classes="banner warning" IsVisible="{Binding HasCheckHint}"><TextBlock x:Name="CheckHintText" Text="{Binding CheckHint}" TextWrapping="Wrap" FontSize="12" /></Border>
+              <StackPanel x:Name="CheckResult" Spacing="12" IsVisible="{Binding HasCheck}">
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                  <Border Classes="tile ready"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock x:Name="ReadyCount" Classes="big" Text="{Binding ReadyText}" /><TextBlock Text="Ready" Classes="tileLabel" /></StackPanel></Border>
+                  <Button x:Name="BlockedTile" Grid.Column="1" Classes="tile blocked" Classes.on="{Binding FilterBlocked}" Command="{Binding ShowOnlyCommand}" CommandParameter="Blocked"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock x:Name="BlockedCount" Classes="big" Text="{Binding BlockedText}" /><TextBlock Text="Blocked" Classes="tileLabel" /></StackPanel></Button>
+                  <Button x:Name="DuplicateTile" Grid.Column="2" Classes="tile duplicate" Classes.on="{Binding FilterDuplicate}" Command="{Binding ShowOnlyCommand}" CommandParameter="Duplicate"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock x:Name="DuplicateCount" Classes="big" Text="{Binding DuplicateText}" /><TextBlock Text="Duplicates" Classes="tileLabel" /></StackPanel></Button>
+                  <Button x:Name="SentBeforeTile" Grid.Column="3" Classes="tile before" Classes.on="{Binding FilterSentBefore}" Command="{Binding ShowOnlyCommand}" CommandParameter="SentBefore"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock x:Name="SentBeforeCount" Classes="big" Text="{Binding SentBeforeText}" /><TextBlock Text="Sent before" Classes="tileLabel" /></StackPanel></Button>
+                </Grid>
+                <Border Classes="banner error" IsVisible="{Binding HasErrors}"><StackPanel Spacing="4"><TextBlock Text="The run cannot start yet" FontWeight="SemiBold" FontSize="13" /><TextBlock x:Name="CheckErrors" Text="{Binding ErrorText}" TextWrapping="Wrap" FontSize="12" /></StackPanel></Border>
+                <Border x:Name="UseColumnsBanner" Classes="banner info" IsVisible="{Binding CanUseColumns}"><StackPanel Spacing="8">
+                  <TextBlock x:Name="UseColumnsText" Text="{Binding UseColumnsText}" TextWrapping="Wrap" FontSize="12" />
+                  <TextBlock x:Name="UseColumnsError" Text="{Binding UseColumnsError}" Classes="caption danger" TextWrapping="Wrap" IsVisible="{Binding HasUseColumnsError}" />
+                  <Button x:Name="UseColumnsButton" Classes="tonal small" Content="Use these columns in the body" Command="{Binding UseColumnsCommand}" HorizontalAlignment="Left" /></StackPanel></Border>
+                <Border Classes="banner warning" IsVisible="{Binding HasWarnings}"><TextBlock x:Name="CheckWarnings" Text="{Binding WarningText}" TextWrapping="Wrap" FontSize="12" /></Border>
+                <StackPanel Spacing="4" IsVisible="{Binding HasLeftOut}">
+                  <TextBlock Text="Rows that will not be sent" Classes="fieldLabel" />
+                  <ListBox x:Name="LeftOutList" Classes="plain pick" ItemsSource="{Binding LeftOut}" SelectedItem="{Binding SelectedLeftOut}" MaxHeight="190" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Rows that will not be sent">
+                    <ListBox.ItemTemplate><DataTemplate x:DataType="r:CheckRowVm">
+                      <Grid ColumnDefinitions="64,104,1*,3*" ColumnSpacing="8" AutomationProperties.Name="{Binding FullText}">
+                        <TextBlock Text="{Binding Row, StringFormat='Row {0}'}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Classes="statusChip" Classes.failed="{Binding IsBlocked}" Classes.exists="{Binding IsDuplicate}" Classes.skipped="{Binding IsSentBefore}" Classes.unknown="{Binding IsUnclear}" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="{Binding GroupText}" /></Border>
+                        <TextBlock Grid.Column="2" Text="{Binding Value}" Classes="mono" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Value}" />
+                        <TextBlock Grid.Column="3" Text="{Binding Reason}" FontSize="12" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Reason}" />
+                      </Grid>
+                    </DataTemplate></ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Request exactly as it is sent (secrets hidden)" Classes="fieldLabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding CanStepRows}">
+                      <Button x:Name="PreviousRowButton" Classes="secondary small" Content="Previous" Command="{Binding PreviewPreviousCommand}" />
+                      <TextBlock Text="Row" FontSize="12" VerticalAlignment="Center" />
+                      <TextBox x:Name="PreviewRowBox" Text="{Binding PreviewRow}" Width="60" AutomationProperties.Name="Row to preview"><TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding ShowPreviewCommand}" /></TextBox.KeyBindings></TextBox>
+                      <Button x:Name="NextRowButton" Classes="secondary small" Content="Next" Command="{Binding PreviewNextCommand}" />
+                    </StackPanel>
+                  </Grid>
+                  <Border Classes="banner error" IsVisible="{Binding HasPreviewProblems}"><TextBlock x:Name="PreviewProblems" Text="{Binding PreviewProblems}" TextWrapping="Wrap" FontSize="12" /></Border>
+                  <Border Classes="codeBlock" IsVisible="{Binding HasPreview}" Padding="0"><ScrollViewer MaxHeight="260" HorizontalScrollBarVisibility="Auto" Padding="10,8"><SelectableTextBlock x:Name="RowPreview" Classes="mono" Text="{Binding Preview}" /></ScrollViewer></Border>
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- 4: confirm -->
+        <Border x:Name="ConfirmCard" Grid.Column="1" Classes="card" Classes.production="{Binding IsProduction}" VerticalAlignment="Top">
+          <StackPanel Spacing="12">
+            <TextBlock Text="Confirm and start" Classes="cardTitle" />
+            <TextBlock x:Name="CheckFirstText" Text="{Binding CheckFirstText}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !HasCheck}" />
+            <StackPanel Spacing="12" IsVisible="{Binding HasCheck}">
+              <Border x:Name="TargetBox" Classes="target" Classes.production="{Binding IsProduction}"><StackPanel Spacing="4">
+                <Border x:Name="ConfirmProductionMark" Classes="mark" HorizontalAlignment="Left" IsVisible="{Binding IsProduction}"><TextBlock Text="PRODUCTION" /></Border>
+                <TextBlock x:Name="TargetHost" Text="{Binding HostText}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding AddressText}" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock x:Name="SendText" Text="{Binding SendText}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+              </StackPanel></Border>
+              <Border x:Name="ProductionOffBanner" Classes="banner warning" IsVisible="{Binding HasProductionOff}"><TextBlock Text="{Binding ProductionOffText}" TextWrapping="Wrap" FontSize="12" /></Border>
+              <TextBlock Text="The address starts with http, so the data is sent without encryption." Classes="caption danger" TextWrapping="Wrap" IsVisible="{Binding IsPlainHttp}" />
+              <StackPanel><TextBlock Text="How success is decided" Classes="fieldLabel" /><TextBlock x:Name="SetupRule" Text="{Binding RuleText}" FontSize="12" TextWrapping="Wrap" /></StackPanel>
+              <TextBlock x:Name="KeyInfo" Text="{Binding KeyText}" Classes="caption" TextWrapping="Wrap" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10" RowDefinitions="Auto,Auto" RowSpacing="8">
+              <StackPanel><TextBlock Text="Test rows first" Classes="fieldLabel" /><TextBox x:Name="TestRowsBox" Text="{Binding TestRowsText}" AutomationProperties.Name="Test rows first" /></StackPanel>
+              <StackPanel Grid.Column="1"><TextBlock Text="Wait between (ms)" Classes="fieldLabel" /><TextBox x:Name="DelayBox" Text="{Binding DelayText}" AutomationProperties.Name="Wait between rows in milliseconds" /></StackPanel>
+              <StackPanel Grid.Row="1"><TextBlock Text="Stop after failures" Classes="fieldLabel" ToolTip.Tip="So many rows in a row that did not succeed stop the run" /><TextBox x:Name="StopAfterBox" Text="{Binding StopAfterText}" AutomationProperties.Name="Stop after this many failures in a row" /></StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="1"><TextBlock Text="Longest answer (s)" Classes="fieldLabel" ToolTip.Tip="A row with no answer in this time becomes Unknown and pauses the run" /><TextBox x:Name="TimeoutBox" Text="{Binding TimeoutText}" AutomationProperties.Name="Longest wait for an answer in seconds" /></StackPanel>
+            </Grid>
+            <TextBlock x:Name="OptionErrorText" Text="{Binding OptionError}" Classes="caption danger" TextWrapping="Wrap" IsVisible="{Binding HasOptionError}" />
+            <TextBlock x:Name="TestInfo" Text="{Binding TestText}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding HasCheck}" />
+            <StackPanel x:Name="ConfirmationPart" Spacing="5" IsVisible="{Binding NeedsConfirmation}">
+              <TextBlock Text="This writes to production. Type this text to confirm:" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock x:Name="ExpectedText" Text="{Binding ExpectedText}" Classes="mono" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+              <TextBox x:Name="ConfirmationBox" Text="{Binding Confirmation}" Watermark="Type the text above" IsUndoEnabled="False" PastingFromClipboard="OnPasteConfirmation" AutomationProperties.Name="Confirmation text" />
+              <TextBlock x:Name="ConfirmationHint" Text="{Binding ConfirmationHint}" Classes="caption danger" TextWrapping="Wrap" IsVisible="{Binding HasConfirmationHint}" />
+            </StackPanel>
+            <Border Classes="banner error" IsVisible="{Binding HasStartError}"><TextBlock x:Name="StartErrorText" Text="{Binding StartError}" TextWrapping="Wrap" FontSize="12" /></Border>
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <Button x:Name="DryRunButton" Classes="secondary large" Content="Dry run" Command="{Binding DryRunCommand}" ToolTip.Tip="{Binding DryRunText}" />
+              <Button x:Name="StartButton" Grid.Column="1" Classes="primary large" Classes.stop="{Binding IsProduction}" HorizontalAlignment="Stretch" Content="{Binding StartText}" Command="{Binding StartCommand}" />
+            </Grid>
+            <TextBlock Text="{Binding DryRunText}" Classes="caption" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

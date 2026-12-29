@@ -150,7 +150,7 @@ public static class CsvExport
         try
         {
             using var doc = JsonDocument.Parse(body);
-            return Navigate(doc.RootElement, path) is { } e ? JsonSerializer.Serialize(e, new JsonSerializerOptions { WriteIndented = true }) : null;
+            return Navigate(doc.RootElement, path) is { } e ? CoreJson.Indent(e) : null;
         }
         catch (JsonException) { return null; }
     }
@@ -215,17 +215,42 @@ public static class CsvExport
         return new CsvResult(rows.Count, cols.Count);
     }
 
-    /// <summary>"item_master_report-Data.csv": the address's last part, then the list's name.</summary>
-    public static string FileName(string url, CsvSource source, bool request)
+    /// <summary>
+    /// The same table as text to paste: tab-separated, so Excel, Numbers and Google Sheets put each value in its own
+    /// cell. Same columns, values and formula protection as the file.
+    /// </summary>
+    public static (string Text, CsvResult Result) ToClipboardText(byte[] body, CsvSource source)
     {
-        var stem = Path.GetFileNameWithoutExtension(Formatting.BodyFileName(url, null, request));   // "x-response"
-        stem = stem[..stem.LastIndexOf('-')];
+        var (cols, rows) = Flatten(body, source);
+        var sb = new StringBuilder();
+        for (var c = 0; c < cols.Count; c++) { if (c > 0) sb.Append('\t'); sb.Append(Escape(ProtectFormula(cols[c]), '\t')); }
+        sb.Append('\n');
+        var line = new Cell[cols.Count];
+        foreach (var row in rows)
+        {
+            Array.Clear(line);
+            foreach (var (col, cell) in row) line[col] = cell;
+            for (var c = 0; c < line.Length; c++)
+            {
+                if (c > 0) sb.Append('\t');
+                var text = line[c].Text ?? "";
+                if (text.Length > 0) sb.Append(Escape(line[c].IsText ? ProtectFormula(text) : text, '\t'));
+            }
+            sb.Append('\n');
+        }
+        return (sb.ToString(), new CsvResult(rows.Count, cols.Count));
+    }
+
+    /// <summary>"item_master_report-Data.csv": the address's last part, then the list's name.</summary>
+    public static string FileName(string url, CsvSource source, bool request, DateTime? at = null)
+    {
+        var stem = Formatting.NameStem(url);
         var last = source.WholeBody || source.Path.Count == 0 ? (request ? "request" : "response")
             : source.Path.LastOrDefault(s => !s.IsIndex)?.Property ?? "list";
         last = new string(last.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').ToArray());
         if (last.Length == 0) last = "list";
         if (last.Length > 40) last = last[..40];
-        return stem + "-" + last + ".csv";
+        return stem + "-" + last + (at is { } t ? Formatting.FileStamp(t) : "") + ".csv";
     }
 
     // ---------- CSV rules (from JSON Converter Pro's CsvExportService) ----------
@@ -258,13 +283,16 @@ public static class CsvExport
         return onlyDashes || (digitsAndSpaces && anyDigit);
     }
 
-    public static string Escape(string s)
+    public static string Escape(string s, char delimiter = ',')
     {
         if (s.Length == 0) return s;
-        var needs = s.IndexOf(',') >= 0 || s.IndexOf('"') >= 0 || s.IndexOf('\n') >= 0 || s.IndexOf('\r') >= 0
+        var needs = s.IndexOf(delimiter) >= 0 || s.IndexOf('"') >= 0 || s.IndexOf('\n') >= 0 || s.IndexOf('\r') >= 0
                     || char.IsWhiteSpace(s[0]) || char.IsWhiteSpace(s[^1]);
-        return needs ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
+        return needs ? Quote(s) : s;
     }
+
+    /// <summary>Wraps a field in double quotes, doubling the quotes inside (RFC 4180).</summary>
+    internal static string Quote(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
 
     // ---------- flattening (from JSON Converter Pro's FlattenService, "join lists" mode) ----------
 

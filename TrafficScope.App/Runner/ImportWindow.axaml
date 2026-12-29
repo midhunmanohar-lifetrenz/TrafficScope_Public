@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.ImportWindow" x:DataType="r:ImportVm"
+        Title="Import" Width="720" Height="600" MinWidth="560" MinHeight="440" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" /></Window.Styles>
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Classes="windowHead">
+      <TextBlock Text="{Binding Title}" Classes="windowTitle" TextTrimming="CharacterEllipsis" />
+      <TextBlock Text="{Binding Subtitle}" Classes="subtitle" TextWrapping="Wrap" />
+    </StackPanel>
+    <Border DockPanel.Dock="Bottom" Classes="windowFoot"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <TextBlock Text="Nothing is sent. Nothing is stored until you press Import." Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="CancelButton" Classes="secondary" Content="Cancel" IsCancel="True" Click="OnCancel" />
+        <Button x:Name="ImportNowButton" Classes="primary" Content="Import" Click="OnImport" IsEnabled="{Binding !IsBusy}" MinWidth="80" />
+      </StackPanel>
+    </Grid></Border>
+    <Border Classes="card" Padding="12,12,4,12" Margin="16,0,16,12"><ScrollViewer><StackPanel Spacing="12" Margin="0,0,12,0">
+      <Border Classes="banner error" IsVisible="{Binding HasSaveError}"><SelectableTextBlock Text="{Binding SaveError}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ChipFailedFg}" /></Border>
+      <Border Classes="banner" IsVisible="{Binding HasSameName}"><TextBlock Text="{Binding SameNameText}" TextWrapping="Wrap" FontSize="12" /></Border>
+      <CheckBox x:Name="ProductionBox" IsVisible="{Binding IsEnvironment}" IsChecked="{Binding IsProduction}" Content="This is a production environment (extra checks before every run)" />
+      <CheckBox x:Name="MoveSecretsBox" IsVisible="{Binding HasPlainSecrets}" IsChecked="{Binding MoveSecrets}"><TextBlock Text="{Binding PlainSecretsText}" TextWrapping="Wrap" /></CheckBox>
+      <StackPanel IsVisible="{Binding HasSuggestions}" Spacing="4">
+        <TextBlock Text="Success rules found in the test scripts" Classes="cardTitle" />
+        <TextBlock Text="Scripts are not run, but these checks could be read from them. Tick the ones that are right." Classes="caption" TextWrapping="Wrap" />
+        <ItemsControl x:Name="SuggestionList" ItemsSource="{Binding Suggestions}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="r:RuleSuggestionVm">
+          <Border Classes="varCard"><CheckBox IsChecked="{Binding Use}"><StackPanel Spacing="2">
+            <TextBlock Text="{Binding RequestName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding RuleText}" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding NotConvertedText}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding HasNotConverted}" />
+          </StackPanel></CheckBox></Border>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel>
+      <StackPanel IsVisible="{Binding HasWarnings}" Spacing="8">
+        <TextBlock Text="{Binding WarningTitle}" Classes="cardTitle" />
+        <Border Classes="banner warning"><ItemsControl x:Name="WarningList" ItemsSource="{Binding Warnings}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
+          <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,3" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Border>
+      </StackPanel>
+      <Border Classes="banner success" IsVisible="{Binding NoWarnings}"><TextBlock Text="Everything in the file can be used." FontSize="12" /></Border>
+    </StackPanel></ScrollViewer></Border>
+  </DockPanel>
+</Window>

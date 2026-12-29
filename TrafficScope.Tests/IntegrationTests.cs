@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using TrafficScope.Core;
-using Xunit;
 
 namespace TrafficScope.Tests;
 

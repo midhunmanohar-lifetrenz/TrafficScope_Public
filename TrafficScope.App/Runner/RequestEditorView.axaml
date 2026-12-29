@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.RequestEditorView" x:DataType="r:RequestEditorVm">
+  <UserControl.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" /></UserControl.Styles>
+  <Grid x:Name="Root" ColumnDefinitions="*,Auto">
+    <Border Classes="card">
+      <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,12,Auto" Margin="0,0,0,8">
+        <TextBox x:Name="NameBox" Text="{Binding Name}" FontWeight="SemiBold" AutomationProperties.Name="Name" Watermark="Name" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"><Border Classes="dirtyDot" Classes.on="{Binding IsDirty}" VerticalAlignment="Center" /><TextBlock x:Name="StateText" Text="{Binding StateText}" Classes="caption" VerticalAlignment="Center" /></StackPanel>
+      </Grid>
+      <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding HasSaveError}" Margin="0,0,0,12"><SelectableTextBlock x:Name="SaveErrorText" Text="{Binding SaveError}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ChipFailedFg}" /></Border>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,8,*" Margin="0,0,0,8">
+        <ComboBox x:Name="MethodBox" ItemsSource="{Binding Methods}" SelectedItem="{Binding Method}" Width="112" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold" FontSize="12" AutomationProperties.Name="Method" />
+        <TextBox x:Name="UrlBox" Grid.Column="2" Classes="code" Text="{Binding Url}" Watermark="https://" AutomationProperties.Name="URL" />
+      </Grid>
+      <TextBlock DockPanel.Dock="Top" Text="{Binding SourceText}" Classes="caption" IsVisible="{Binding SourceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="2,0,0,8" />
+      <TabControl x:Name="Tabs" Classes="sheet wrapTabs" SelectedIndex="{Binding SelectedTab}" Padding="0">
+        <TabItem x:Name="ParamsTab" Header="{Binding ParamsTab}"><ScrollViewer Margin="0,12,0,0"><r:KeyValueEditor x:Name="ParamsEditor" DataContext="{Binding Params}" Margin="0,0,12,0" /></ScrollViewer></TabItem>
+        <TabItem x:Name="HeadersTab" Header="{Binding HeadersTab}"><ScrollViewer Margin="0,12,0,0"><StackPanel Spacing="10" Margin="0,0,12,0">
+          <r:KeyValueEditor x:Name="HeadersEditor" DataContext="{Binding Headers}" />
+          <TextBlock Text="A password or token typed here becomes a secret variable when you save." Classes="caption" TextWrapping="Wrap" />
+        </StackPanel></ScrollViewer></TabItem>
+        <TabItem x:Name="BodyTab" Header="Body">
+          <DockPanel Margin="0,12,0,0">
+            <WrapPanel DockPanel.Dock="Top" ItemSpacing="8" LineSpacing="6" Margin="0,0,0,8">
+              <ComboBox x:Name="BodyModeBox" ItemsSource="{Binding BodyModeChoices}" SelectedItem="{Binding BodyKind}" MinWidth="150" AutomationProperties.Name="Body type" />
+              <ComboBox x:Name="LanguageBox" ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" MinWidth="120" IsVisible="{Binding IsRaw}" AutomationProperties.Name="Body language" />
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Bottom" IsVisible="{Binding IsRaw}" Classes="caption" TextWrapping="Wrap" Margin="0,8,0,0"
+                       Text="In JSON, put quotes around a variable that is text. Leave the quotes out for a number, true, false or null, and set its type." />
+            <Panel>
+              <TextBlock IsVisible="{Binding NoBody}" Text="This request sends no body." Classes="muted" />
+              <TextBox x:Name="BodyBox" IsVisible="{Binding IsRaw}" Classes="edit" TextWrapping="Wrap" Text="{Binding Raw}" MinHeight="90" VerticalAlignment="Stretch" AutomationProperties.Name="Request body" />
+              <ScrollViewer IsVisible="{Binding IsFields}"><StackPanel Spacing="10" Margin="0,0,12,0">
+                <Border Classes="banner warning" IsVisible="{Binding IsMultipart}"><TextBlock TextWrapping="Wrap" FontSize="12" Text="Multipart forms cannot be sent from here yet. The fields are kept for export." /></Border>
+                <r:KeyValueEditor x:Name="FieldsEditor" DataContext="{Binding Fields}" />
+              </StackPanel></ScrollViewer>
+            </Panel>
+          </DockPanel>
+        </TabItem>
+        <TabItem x:Name="AuthTab" Header="Auth"><ScrollViewer Margin="0,12,0,0"><r:AuthEditor x:Name="AuthView" DataContext="{Binding Auth}" Margin="0,0,12,0" /></ScrollViewer></TabItem>
+        <TabItem x:Name="RuleTab" Header="Success rule"><ScrollViewer Margin="0,12,0,0"><r:RuleEditor x:Name="RuleView" DataContext="{Binding Rule}" Margin="0,0,12,0" /></ScrollViewer></TabItem>
+        <TabItem x:Name="PreviewTab" Header="Preview">
+          <DockPanel Margin="0,12,0,0">
+            <TextBlock DockPanel.Dock="Top" Text="What would be sent. Nothing is sent from here; secrets are hidden." Classes="caption" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="150" IsVisible="{Binding HasProblems}" Margin="0,8,0,0"><Border Classes="banner warning" IsVisible="{Binding HasProblems}"><StackPanel Spacing="6">
+            <TextBlock Text="Would stop every row" FontWeight="SemiBold" FontSize="12" />
+            <ItemsControl ItemsSource="{Binding Problems}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,4" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          </StackPanel></Border></ScrollViewer>
+            <Border Classes="codeBlock" Padding="2"><TextBox x:Name="PreviewBox" Classes="mono" Text="{Binding Preview, Mode=OneWay}" AutomationProperties.Name="Preview of the request" /></Border>
+          </DockPanel>
+        </TabItem>
+        <TabItem x:Name="NotesTab" Header="Notes"><ScrollViewer Margin="0,12,0,0"><StackPanel Spacing="12" Margin="0,0,12,0">
+          <TextBox x:Name="NotesBox" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" Watermark="Notes about this request" AutomationProperties.Name="Notes" />
+          <StackPanel IsVisible="{Binding HasScripts}" Spacing="6">
+            <TextBlock Text="{Binding ScriptTitle}" Classes="cardTitle" />
+            <TextBlock Text="Tapline does not run scripts. They are kept and exported again. If the request needs one, for example to sign it, it will not work here." Classes="caption" TextWrapping="Wrap" />
+            <Border Classes="codeBlock" Padding="2"><TextBox Classes="mono" Text="{Binding ScriptText, Mode=OneWay}" MaxHeight="220" /></Border>
+          </StackPanel>
+        </StackPanel></ScrollViewer></TabItem>
+        <TabItem x:Name="VariablesTab" Header="Variables"><ScrollViewer Margin="0,12,0,0"><StackPanel Spacing="12" Margin="0,0,12,0"><r:VariableUses /><Border Classes="banner warning" IsVisible="{Binding HasProblems}"><StackPanel Spacing="6">
+            <TextBlock Text="Would stop every row" FontWeight="SemiBold" FontSize="12" />
+            <ItemsControl ItemsSource="{Binding Problems}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,4" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          </StackPanel></Border></StackPanel></ScrollViewer></TabItem>
+      </TabControl>
+      </DockPanel>
+    </Border>
+    <ScrollViewer x:Name="Aside" Grid.Column="1" Width="272" Margin="8,0,0,0" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="8">
+        <Border Classes="card"><StackPanel Spacing="8"><TextBlock Text="Variables in this request" Classes="cardTitle" /><r:VariableUses x:Name="Uses" /></StackPanel></Border>
+        <Border Classes="banner warning" IsVisible="{Binding HasProblems}"><StackPanel Spacing="6">
+            <TextBlock Text="Would stop every row" FontWeight="SemiBold" FontSize="12" />
+            <ItemsControl ItemsSource="{Binding Problems}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,4" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          </StackPanel></Border>
+        <Border Classes="card"><StackPanel Spacing="6"><TextBlock Text="Success rule" Classes="cardTitle" />
+          <TextBlock Text="{Binding Rule.Summary}" TextWrapping="Wrap" FontSize="12" />
+          <TextBlock Text="{Binding Rule.ExistsSummary}" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding Rule.HasExists}" />
+          <TextBlock Text="A production run also needs a check on the response body." Classes="caption" TextWrapping="Wrap" IsVisible="{Binding Rule.NeedsBodyCheck}" />
+        </StackPanel></Border>
+        <Border Classes="card" IsVisible="{Binding HasScripts}"><StackPanel Spacing="6"><TextBlock Text="{Binding ScriptTitle}" Classes="cardTitle" TextWrapping="Wrap" />
+          <TextBlock Text="They are kept for export. See the Notes tab." Classes="caption" TextWrapping="Wrap" /></StackPanel></Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

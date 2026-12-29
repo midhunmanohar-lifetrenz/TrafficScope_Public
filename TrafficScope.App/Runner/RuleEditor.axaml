@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.RuleEditor" x:DataType="r:RuleEditorVm">
+  <UserControl.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" /></UserControl.Styles>
+  <StackPanel Spacing="12">
+    <TextBlock Text="A row counts as successful only when all of this is true." Classes="caption" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <TextBlock Text="HTTP status from" VerticalAlignment="Center" />
+      <TextBox x:Name="StatusFromBox" Classes="code" Text="{Binding StatusFrom}" Width="64" MinWidth="0" AutomationProperties.Name="Lowest HTTP status" />
+      <TextBlock Text="to" VerticalAlignment="Center" />
+      <TextBox x:Name="StatusToBox" Classes="code" Text="{Binding StatusTo}" Width="64" MinWidth="0" AutomationProperties.Name="Highest HTTP status" />
+    </StackPanel>
+    <Border Classes="banner warning" IsVisible="{Binding NeedsBodyCheck}">
+      <TextBlock TextWrapping="Wrap" FontSize="12" Text="Many servers answer 200 even when the row was refused. Add a check on the response body; a production run needs one." />
+    </Border>
+    <StackPanel>
+      <ItemsControl x:Name="ConditionList" ItemsSource="{Binding Conditions}">
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="r:ConditionRowVm">
+          <Border Classes="varCard"><Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="6">
+              <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch" AutomationProperties.Name="What to check" />
+              <Grid ColumnDefinitions="*,6,*">
+                <TextBox Classes="code" Text="{Binding Path}" IsVisible="{Binding ShowPath}" Watermark="$.status" ToolTip.Tip="Where the field is in the JSON answer, for example $.status or $.data[0].id" AutomationProperties.Name="JSON field" />
+                <TextBox Classes="code" Text="{Binding HeaderName}" IsVisible="{Binding ShowHeader}" Watermark="Header name" AutomationProperties.Name="Response header name" />
+                <TextBox Grid.Column="2" Classes="code" Text="{Binding Value}" Watermark="{Binding ValueHint}" AutomationProperties.Name="Expected value" />
+              </Grid>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="icon" Command="{Binding RemoveCommand}" Margin="4,0,0,0" ToolTip.Tip="Remove" AutomationProperties.Name="Remove this check"><Path Data="M6,6 L18,18 M18,6 L6,18" Classes="glyph" Width="9" Height="9" /></Button>
+          </Grid></Border>
+        </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button x:Name="AddConditionButton" Classes="secondary small" Content="Add a check" Command="{Binding AddConditionCommand}" HorizontalAlignment="Left" />
+    </StackPanel>
+    <Border Classes="divider" />
+    <CheckBox x:Name="ExistsBox" Content="Recognise rows that are already on the server" IsChecked="{Binding HasExists}" />
+    <ContentControl Content="{Binding Exists}" IsVisible="{Binding HasExists}">
+      <ContentControl.ContentTemplate><DataTemplate x:DataType="r:ConditionRowVm">
+          <Border Classes="varCard" BorderThickness="0" Padding="0" Margin="0"><Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="6">
+              <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch" AutomationProperties.Name="What to check" />
+              <Grid ColumnDefinitions="*,6,*">
+                <TextBox Classes="code" Text="{Binding Path}" IsVisible="{Binding ShowPath}" Watermark="$.status" ToolTip.Tip="Where the field is in the JSON answer, for example $.status or $.data[0].id" AutomationProperties.Name="JSON field" />
+                <TextBox Classes="code" Text="{Binding HeaderName}" IsVisible="{Binding ShowHeader}" Watermark="Header name" AutomationProperties.Name="Response header name" />
+                <TextBox Grid.Column="2" Classes="code" Text="{Binding Value}" Watermark="{Binding ValueHint}" AutomationProperties.Name="Expected value" />
+              </Grid>
+            </StackPanel>
+          </Grid></Border>
+      </DataTemplate></ContentControl.ContentTemplate>
+    </ContentControl>
+    <TextBlock Text="Such a row is shown as Already exists, not as failed." Classes="caption" TextWrapping="Wrap" IsVisible="{Binding HasExists}" />
+    <Border Classes="divider" />
+    <StackPanel><TextBlock Text="Where the server's error message is (optional)" Classes="fieldLabel" /><TextBox x:Name="ErrorPathBox" Classes="code" Text="{Binding ErrorPath}" Watermark="$.message" /></StackPanel>
+    <StackPanel><TextBlock Text="Where the new record's id is (optional)" Classes="fieldLabel" /><TextBox Classes="code" Text="{Binding CreatedIdPath}" Watermark="$.data.id" /></StackPanel>
+    <Border Classes="banner error" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" FontSize="12" /></Border>
+  </StackPanel>
+</UserControl>

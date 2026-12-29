@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.AuthEditor" x:DataType="r:AuthEditorVm">
+  <UserControl.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" /></UserControl.Styles>
+  <StackPanel Spacing="12">
+    <StackPanel HorizontalAlignment="Left"><TextBlock Text="Sign-in" Classes="fieldLabel" />
+      <ComboBox x:Name="AuthTypeBox" ItemsSource="{Binding Choices}" SelectedItem="{Binding Type}" MinWidth="260" AutomationProperties.Name="Sign-in type" /></StackPanel>
+    <StackPanel IsVisible="{Binding IsBearer}"><TextBlock Text="Token" Classes="fieldLabel" /><TextBox x:Name="TokenBox" Classes="code" Text="{Binding Token}" PasswordChar="{Binding TokenMask}" Watermark="A token, or a variable" /></StackPanel>
+    <Grid IsVisible="{Binding IsBasic}" ColumnDefinitions="*,10,*">
+      <StackPanel><TextBlock Text="User name" Classes="fieldLabel" /><TextBox Classes="code" Text="{Binding Username}" AutomationProperties.Name="User name" /></StackPanel>
+      <StackPanel Grid.Column="2"><TextBlock Text="Password" Classes="fieldLabel" /><TextBox Classes="code" Text="{Binding Password}" PasswordChar="{Binding PasswordMask}" AutomationProperties.Name="Password" /></StackPanel>
+    </Grid>
+    <StackPanel IsVisible="{Binding IsApiKey}" Spacing="10">
+      <Grid ColumnDefinitions="*,10,*">
+        <StackPanel><TextBlock Text="Key name" Classes="fieldLabel" /><TextBox Classes="code" Text="{Binding KeyName}" Watermark="X-Api-Key" /></StackPanel>
+        <StackPanel Grid.Column="2"><TextBlock Text="Key value" Classes="fieldLabel" /><TextBox Classes="code" Text="{Binding KeyValue}" PasswordChar="{Binding KeyValueMask}" AutomationProperties.Name="Key value" /></StackPanel>
+      </Grid>
+      <ComboBox ItemsSource="{Binding PlaceChoices}" SelectedItem="{Binding Place}" MinWidth="160" AutomationProperties.Name="Where the key is sent" />
+    </StackPanel>
+    <TextBlock IsVisible="{Binding IsInherit}" Text="Uses the sign-in set on the folder or the collection." Classes="caption" TextWrapping="Wrap" />
+    <Border Classes="banner warning" IsVisible="{Binding IsUnsupported}"><TextBlock Text="{Binding UnsupportedText}" TextWrapping="Wrap" FontSize="12" /></Border>
+    <Border Classes="banner" IsVisible="{Binding WillMoveSecret}"><TextBlock TextWrapping="Wrap" FontSize="12" Text="When you save, this becomes a secret variable of the collection. It is kept in this computer's secure store, not in the collection file." /></Border>
+  </StackPanel>
+</UserControl>

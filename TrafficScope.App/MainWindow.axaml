@@ -1,51 +1,143 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:TrafficScope.ViewModels" xmlns:core="using:TrafficScope.Core"
+        xmlns:vm="using:TrafficScope.ViewModels" xmlns:core="using:TrafficScope.Core" xmlns:runner="using:TrafficScope.Runner"
         x:Class="TrafficScope.MainWindow" x:DataType="vm:MainViewModel"
-        Title="TrafficScope" Width="1360" Height="860" MinWidth="980" MinHeight="600"
+        Title="Tapline" Width="1440" Height="900" MinWidth="980" MinHeight="600"
         Icon="avares://TrafficScope/Resources/AppIcon.png">
   <Window.Resources>
     <DataTemplate x:Key="NameValueRow" x:DataType="core:NameValue">
-      <Grid ColumnDefinitions="190,*" Margin="0,3">
-        <SelectableTextBlock Grid.Column="0" Text="{Binding Name}" FontWeight="Medium" TextWrapping="Wrap" Margin="0,0,10,0" />
+      <Grid Margin="0,3,10,3">
+        <!-- the name column gives way in a narrow inspector, so values are not broken mid-word -->
+        <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="170" /><ColumnDefinition Width="5*" /></Grid.ColumnDefinitions>
+        <SelectableTextBlock Grid.Column="0" Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0" />
         <StackPanel Grid.Column="1">
-          <SelectableTextBlock Text="{Binding Value}" TextWrapping="Wrap" FontFamily="Menlo,Consolas,monospace" FontSize="12" />
+          <SelectableTextBlock Text="{Binding Value}" TextWrapping="Wrap" FontFamily="{StaticResource MonoFont}" FontSize="12" />
           <TextBlock Text="{Binding Note}" Classes="caption" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
       </Grid>
     </DataTemplate>
     <DataTemplate x:Key="AppRow" x:DataType="vm:AppItemVm">
-      <Border Classes="approw" Classes.on="{Binding IsSelected}" Margin="2,1">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Background="Transparent">
-        <Panel Grid.Column="0" Width="24" Height="24" Margin="4,0,8,0" VerticalAlignment="Center">
-          <Border CornerRadius="6" Background="{Binding AvatarBrush}" IsVisible="{Binding !HasIcon}">
-            <TextBlock Text="{Binding Initial}" Foreground="White" FontSize="11" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-          <Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}" />
-        </Panel>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}" />
-          <TextBlock Text="{Binding Subtitle}" Classes="caption" />
-        </StackPanel>
-        <TextBlock Grid.Column="2" Text="{Binding CountText}" Classes="caption" VerticalAlignment="Center" Margin="4,0" />
-        <ToggleSwitch Grid.Column="3" Classes="small" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" ToolTip.Tip="Record this app" />
-        <Button Grid.Column="4" Classes="icon" Content="{Binding StarGlyph}" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Favourite" />
-      </Grid>
+      <!-- one line per app: icon (with a dot while the app runs), name, requests, record switch, favourite -->
+      <Border Classes="approw" Classes.on="{Binding IsSelected}">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Background="Transparent">
+          <Panel Grid.Column="0" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip.Tip="{Binding Subtitle}">
+            <Border CornerRadius="4" Background="{DynamicResource RaisedHover}" IsVisible="{Binding !HasIcon}">
+              <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource InkSoft}" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}" />
+            <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource Ok}" BorderThickness="1.5" BorderBrush="{DynamicResource Sidebar}"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-2,-2" IsVisible="{Binding IsRunning}" />
+          </Panel>
+          <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+            <ToolTip.Tip>
+              <StackPanel><TextBlock Text="{Binding Name}" FontWeight="Medium" /><TextBlock Text="{Binding Subtitle}" Classes="caption" /><TextBlock Text="{Binding Key}" Classes="caption" /></StackPanel>
+            </ToolTip.Tip>
+          </TextBlock>
+          <TextBlock Grid.Column="2" Text="{Binding CountText}" Classes="caption mono" FontSize="11" VerticalAlignment="Center" Margin="4,0" />
+          <ToggleSwitch Grid.Column="3" Classes="small" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="2,0"
+                        ToolTip.Tip="{Binding Name, StringFormat='Record {0}'}" AutomationProperties.Name="{Binding Name, StringFormat='Record {0}'}" />
+          <Button Grid.Column="4" Classes="icon" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Favourite: keep this app at the top"
+                  AutomationProperties.Name="{Binding Name, StringFormat='Favourite {0}'}">
+            <Path Classes="star" Classes.on="{Binding IsFavorite}" />
+          </Button>
+        </Grid>
       </Border>
-    
     </DataTemplate>
   </Window.Resources>
 
   <Panel>
-  <DockPanel>
-    <!-- top app bar -->
-    <Border DockPanel.Dock="Top" Padding="16,10,16,8">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
-        <Image Grid.Column="0" Source="avares://TrafficScope/Resources/AppIcon.png" Width="30" Height="30" />
-        <TextBlock Grid.Column="1" Text="TrafficScope" FontSize="18" VerticalAlignment="Center" Margin="2,0,20,0" />
-        <TextBox Grid.Column="2" x:Name="SearchBox" Classes="search big" Text="{Binding FilterText}" MaxWidth="720" HorizontalAlignment="Stretch"
-                 Watermark="Search URL, app, status or body" VerticalAlignment="Center" />
-        <Button Grid.Column="3" x:Name="CertButton" Classes="cert" Classes.verified="{Binding CertTrusted}" Command="{Binding InstallCertificateCommand}"
-                ToolTip.Tip="{Binding CertButtonTip}" VerticalAlignment="Center" Margin="10,0,0,0">
+  <!-- MainWindow.FitSidebarWidth sets the first column: wider in a window that has the room -->
+  <Grid x:Name="Shell" ColumnDefinitions="224,*">
+
+    <!-- ================= sidebar: brand, navigation, apps to record ================= -->
+    <Border Grid.Column="0" x:Name="Sidebar" Classes="sidebar">
+      <DockPanel>
+        <!-- a run that goes on while another page is open: always on screen -->
+        <runner:RunStatusCard DockPanel.Dock="Bottom" x:Name="RunCard" DataContext="{Binding Runner.Run}" IsVisible="{Binding ShowCard}" Margin="8" />
+      <ScrollViewer x:Name="SidebarScroll" Classes="autohide" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <Grid x:Name="SidebarGrid" Margin="8,8,8,0" RowDefinitions="Auto,Auto,*">
+        <StackPanel x:Name="Brand" Grid.Row="0" Orientation="Horizontal" Spacing="8" Height="24" Margin="6,0,0,12">
+          <Image Source="avares://TrafficScope/Resources/AppIcon.png" Width="20" Height="20" />
+          <TextBlock Text="Tapline" Classes="brand" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" x:Name="NavList" Spacing="1">
+          <Button x:Name="NavCapture" Classes="nav" Classes.active="{Binding IsCapturePage}" Command="{Binding ShowPageCommand}" CommandParameter="Capture"
+                  AutomationProperties.Name="Capture">
+            <StackPanel Orientation="Horizontal" Spacing="9"><Path Data="{StaticResource NavCaptureIcon}" /><TextBlock Text="Capture" VerticalAlignment="Center" /></StackPanel>
+          </Button>
+          <Button x:Name="NavCollections" Classes="nav" Classes.active="{Binding IsCollectionsPage}" Command="{Binding ShowPageCommand}" CommandParameter="Collections"
+                  AutomationProperties.Name="Collections">
+            <StackPanel Orientation="Horizontal" Spacing="9"><Path Data="{StaticResource NavCollectionsIcon}" /><TextBlock Text="Collections" VerticalAlignment="Center" /></StackPanel>
+          </Button>
+          <Button x:Name="NavRunner" Classes="nav" Classes.active="{Binding IsRunnerPage}" Command="{Binding ShowPageCommand}" CommandParameter="Runner"
+                  AutomationProperties.Name="Runner">
+            <StackPanel Orientation="Horizontal" Spacing="9"><Path Data="{StaticResource NavRunnerIcon}" /><TextBlock Text="Runner" VerticalAlignment="Center" /></StackPanel>
+          </Button>
+          <Button x:Name="NavRunHistory" Classes="nav" Classes.active="{Binding IsRunHistoryPage}" Command="{Binding ShowPageCommand}" CommandParameter="RunHistory"
+                  AutomationProperties.Name="Run history">
+            <StackPanel Orientation="Horizontal" Spacing="9"><Path Data="{StaticResource NavHistoryIcon}" /><TextBlock Text="Run history" VerticalAlignment="Center" /></StackPanel>
+          </Button>
+          <Button x:Name="NavRules" Classes="nav" Command="{Binding OpenMocksCommand}" AutomationProperties.Name="Rules and maps"
+                  ToolTip.Tip="Mock responses, breakpoints, Map Local and Map Remote">
+            <StackPanel Orientation="Horizontal" Spacing="9"><Path Data="{StaticResource NavRulesIcon}" /><TextBlock Text="Rules and maps" VerticalAlignment="Center" /></StackPanel>
+          </Button>
+          <Button x:Name="SettingsButton" Classes="nav" Command="{Binding OpenSettingsCommand}" AutomationProperties.Name="Settings"
+                  ToolTip.Tip="Settings: decrypt-only hosts, slow network, theme, Postman">
+            <StackPanel Orientation="Horizontal" Spacing="9"><Path Data="{StaticResource NavSettingsIcon}" /><TextBlock Text="Settings" VerticalAlignment="Center" /></StackPanel>
+          </Button>
+        </StackPanel>
+
+        <!-- apps to record (Capture page only) -->
+        <DockPanel Grid.Row="2" x:Name="AppsPanel" Margin="0,16,0,8" IsVisible="{Binding IsCapturePage}">
+          <StackPanel DockPanel.Dock="Top" Spacing="8">
+            <TextBlock Text="Apps to record" Classes="sectionLabel" Margin="8,0,0,0" />
+            <Border Classes="segTrack">
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="2">
+                <Button Grid.Column="0" Classes="seg" Classes.on="{Binding ShowRunningTab}" Content="Running" Command="{Binding ShowRunningCommand}" />
+                <Button Grid.Column="1" Classes="seg" Classes.on="{Binding ShowInstalled}" Content="Installed" Command="{Binding ShowInstalledAppsCommand}" />
+              </Grid>
+            </Border>
+            <TextBox x:Name="AppSearchBox" Text="{Binding AppSearch}" Classes="search" Watermark="Search apps" />
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,4,0,0">
+            <Border Classes="divider" />
+            <TextBlock Text="{Binding SelectedSummary}" Classes="caption" Margin="8,0,0,0" />
+          </StackPanel>
+          <ScrollViewer Classes="autohide" Margin="-4,4,-4,0">
+            <StackPanel Margin="4,0">
+              <StackPanel x:Name="FavouritesHead">
+                <TextBlock Text="Favourites" Classes="section" />
+                <TextBlock Text="Tap the star on an app to keep it here." Classes="caption" TextWrapping="Wrap" Margin="8,0,0,4" IsVisible="{Binding !Favorites.Count}" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Favorites}" ItemTemplate="{StaticResource AppRow}" />
+              <TextBlock Text="Apps" Classes="section" />
+              <TextBlock x:Name="NoAppsHint" Text="No apps to show. Open the app you want to record, or look under Installed." Classes="caption" TextWrapping="Wrap"
+                         Margin="8,0,0,4" >
+                <TextBlock.IsVisible>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="!Others.Count" /><Binding Path="!Favorites.Count" /></MultiBinding>
+                </TextBlock.IsVisible>
+              </TextBlock>
+              <ItemsControl ItemsSource="{Binding Others}" ItemTemplate="{StaticResource AppRow}" />
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </Grid>
+      </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <!-- ================= main area ================= -->
+    <DockPanel Grid.Column="1">
+
+      <!-- proxy state: a slim line at the top right of every page. Red, with a button, while the proxy is still on; a click on the state shows the details -->
+      <Border DockPanel.Dock="Top" Classes="topBar">
+      <Grid x:Name="ProxyStrip" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="PageName" Text="{Binding PageName}" Classes="barTitle" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" x:Name="PageInfo" Text="{Binding FooterText}" Classes="subtitle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FooterText}" VerticalAlignment="Center" Margin="4,1,0,0" IsVisible="{Binding IsCapturePage}" />
+        <TextBlock Grid.Column="2" Text="{Binding RulesSummary}" Classes="caption accent" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RulesSummary}" MaxWidth="260"
+                   VerticalAlignment="Center" IsVisible="{Binding HasRules}" />
+        <Button Grid.Column="3" x:Name="CertButton" Classes="cert slim" Classes.verified="{Binding CertTrusted}" Command="{Binding InstallCertificateCommand}"
+                ToolTip.Tip="{Binding CertButtonTip}" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <Panel>
               <Path Data="{StaticResource ShieldIcon}" IsVisible="{Binding !CertTrusted}" />
@@ -54,364 +146,492 @@
             <TextBlock Text="{Binding CertButtonText}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-          <Button x:Name="MocksButton" Classes="bar" Command="{Binding OpenMocksCommand}" ToolTip.Tip="Mock responses"><Path Data="{StaticResource MockIcon}" /></Button>
-          <Button x:Name="BreakpointsButton" Classes="bar" Command="{Binding OpenBreakpointsCommand}" ToolTip.Tip="Breakpoints"><Path Data="{StaticResource BreakIcon}" /></Button>
-          <Button x:Name="MapsButton" Classes="bar" Command="{Binding OpenMapsCommand}" ToolTip.Tip="Map Local and Map Remote: answer from a file, or send to another server"><Path Data="{StaticResource MapIcon}" /></Button>
-          <Button x:Name="SettingsButton" Classes="bar" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="Settings: decrypt-only hosts, slow network, theme, Postman"><Path Data="{StaticResource SettingsIcon}" /></Button>
-          <Button x:Name="ResetButton" Classes="bar" Command="{Binding ResetAllCommand}" ToolTip.Tip="Reset all (keeps favourites and selected apps)"><Path Data="{StaticResource ResetIcon}" /></Button>
-        </StackPanel>
-        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" ToolTip.Tip="{Binding AutoStopTip}" Margin="4,0,0,0">
-          <TextBlock Text="Auto-stop" Classes="caption" FontSize="12" VerticalAlignment="Center" />
-          <ToggleSwitch x:Name="AutoStopSwitch" Classes="small" IsChecked="{Binding AutoStop}" VerticalAlignment="Center" />
-        </StackPanel>
-        <Button Grid.Column="6" x:Name="RecordButton" Classes="primary" Classes.stop="{Binding IsCapturing}" Command="{Binding ToggleCaptureCommand}"
-                MinWidth="110" HorizontalContentAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="Start or stop recording the selected apps">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Ellipse Width="8" Height="8" Fill="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding RecordPillText}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="ProxyPill" Classes="proxy" Classes.danger="{Binding ProxyLeftOn}" VerticalAlignment="Center"
+                ToolTip.Tip="{Binding ProxyStateDetail}" AutomationProperties.Name="{Binding ProxyStateTitle}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Panel VerticalAlignment="Center">
+              <Ellipse Width="8" Height="8" Fill="{DynamicResource Ok}" IsVisible="{Binding IsCapturing}" />
+              <Ellipse Width="8" Height="8" Fill="{DynamicResource Muted}" IsVisible="{Binding ProxyIsOffCard}" />
+              <Ellipse Width="8" Height="8" Fill="{DynamicResource Ok}" IsVisible="{Binding SwitchingOff}" />
+              <Ellipse x:Name="ProxyLeftOnDot" Width="8" Height="8" Fill="{DynamicResource Danger}" IsVisible="{Binding ProxyLeftOn}" />
+            </Panel>
+            <TextBlock x:Name="ProxyStateTitleText" Text="{Binding ProxyStateTitle}" VerticalAlignment="Center" />
           </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <StackPanel x:Name="ProxyDetails" Spacing="6" Width="300" Margin="4">
+                <TextBlock Text="{Binding ProxyStateTitle}" FontWeight="SemiBold" FontSize="13" />
+                <TextBlock Text="{Binding ProxyStateDetail}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !ProxyLeftOn}" />
+                <TextBlock Text="{Binding LeftoverDetail}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding ProxyLeftOn}" />
+                <TextBlock Text="{Binding ProxyAutoStopText}" Classes="caption" TextWrapping="Wrap" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
         </Button>
-      </Grid>
-    </Border>
-
-    <!-- proxy left behind by a crash or force-quit -->
-    <Border DockPanel.Dock="Top" Background="{DynamicResource TsRecBg}" Padding="14,8" IsVisible="{Binding HasLeftoverProxy}">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="{Binding LeftoverTitle}" FontWeight="Medium" Foreground="{DynamicResource TsRecFg}" />
-          <TextBlock Text="{Binding LeftoverDetail}" Foreground="{DynamicResource TsRecFg}" FontSize="12" TextWrapping="Wrap" />
+        <Button x:Name="FixProxyButton" Classes="primary stop small slim" Command="{Binding FixLeftoverProxyCommand}" IsVisible="{Binding ProxyLeftOn}"
+                VerticalAlignment="Center" ToolTip.Tip="{Binding ProxyStateDetail}">
+          <TextBlock Text="{Binding LeftoverButtonText}" Foreground="{DynamicResource OnDanger}" />
+        </Button>
         </StackPanel>
-        <Button Grid.Column="1" x:Name="FixProxyButton" Classes="primary stop" Content="{Binding LeftoverButtonText}" Command="{Binding FixLeftoverProxyCommand}" />
       </Grid>
-    </Border>
+      </Border>
 
-    <!-- breakpoint notice -->
-    <Border DockPanel.Dock="Top" Background="{DynamicResource TsBreakBg}" Padding="14,6"
-            IsVisible="{Binding BreakpointBanner, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-      <TextBlock Text="{Binding BreakpointBanner}" Foreground="{DynamicResource TsBreakFg}" TextTrimming="CharacterEllipsis" />
-    </Border>
+    <Panel>
 
-    <!-- footer -->
-    <Border DockPanel.Dock="Bottom" Padding="18,5" Background="{DynamicResource TsSheet}">
-      <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="16">
-        <TextBlock Grid.Column="0" Text="{Binding FooterText}" Classes="caption" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Text="{Binding RulesSummary}" Classes="caption" Foreground="{DynamicResource TsAccent}" VerticalAlignment="Center" IsVisible="{Binding HasRules}" />
-        <TextBlock Grid.Column="2" Text="{Binding SelectedFlow.Url, FallbackValue=''}" Classes="caption" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-      </Grid>
-    </Border>
-
-    <Grid ColumnDefinitions="260,1,*">
-      <!-- sidebar -->
-      <DockPanel Grid.Column="0" Background="{DynamicResource TsSidebar}">
-        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="10,10,10,0">
-          <Border Background="{DynamicResource TsChip}" CornerRadius="999" Padding="3">
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="3">
-              <Button Grid.Column="0" Classes="seg" Classes.on="{Binding ShowRunningTab}" Content="Running" Command="{Binding ShowRunningCommand}" />
-              <Button Grid.Column="1" Classes="seg" Classes.on="{Binding ShowInstalled}" Content="Installed" Command="{Binding ShowInstalledAppsCommand}" />
-            </Grid>
-          </Border>
-          <TextBox Text="{Binding AppSearch}" Classes="search" Watermark="Search apps" />
-        </StackPanel>
-        <StackPanel DockPanel.Dock="Bottom" Margin="10,6,10,10" Spacing="4">
-          <TextBlock Text="{Binding SelectedSummary}" Classes="caption" />
-        </StackPanel>
-        <ScrollViewer Margin="4,0">
-          <StackPanel>
-            <TextBlock Text="Favourites" Classes="section" />
-            <TextBlock Text="Tap the star on an app to keep it here." Classes="caption" Margin="8,0,0,4" IsVisible="{Binding !Favorites.Count}" />
-            <ItemsControl ItemsSource="{Binding Favorites}" ItemTemplate="{StaticResource AppRow}" />
-            <TextBlock Text="Apps" Classes="section" />
-            <ItemsControl ItemsSource="{Binding Others}" ItemTemplate="{StaticResource AppRow}" />
+      <!-- ===== Capture page ===== -->
+      <DockPanel x:Name="CapturePage" Margin="16,12,16,12" IsVisible="{Binding IsCapturePage}">
+        <!-- search, auto-stop, record (page name and counts are in the bar above) -->
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+          <TextBox x:Name="SearchBox" Classes="search" Text="{Binding FilterText, Delay=150}" MinWidth="140"
+                   HorizontalAlignment="Stretch" Watermark="Search URL, app, status or body" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" x:Name="AutoStopPill" Orientation="Horizontal" Spacing="8" Background="Transparent" VerticalAlignment="Center" ToolTip.Tip="{Binding AutoStopTip}">
+            <TextBlock Text="Auto-stop" FontSize="12" Foreground="{DynamicResource InkSoft}" VerticalAlignment="Center" />
+            <ToggleSwitch x:Name="AutoStopSwitch" Classes="small" IsChecked="{Binding AutoStop}" VerticalAlignment="Center" AutomationProperties.Name="Auto-stop" />
           </StackPanel>
-        </ScrollViewer>
-      </DockPanel>
-      <Rectangle Grid.Column="1" Fill="Transparent" />
+          <Button Grid.Column="2" x:Name="RecordButton" Classes="record" Classes.stop="{Binding IsCapturing}" Command="{Binding ToggleCaptureCommand}"
+                  MinWidth="112" VerticalAlignment="Center" ToolTip.Tip="Start or stop recording the selected apps">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Panel VerticalAlignment="Center">
+                <Ellipse Width="8" Height="8" Fill="{DynamicResource OnAccent}" IsVisible="{Binding !IsCapturing}" />
+                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{DynamicResource OnAccent}" IsVisible="{Binding IsCapturing}" />
+              </Panel>
+              <TextBlock Text="{Binding RecordPillText}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
 
-      <!-- traffic + inspector -->
-      <Grid Grid.Column="2" RowDefinitions="Auto,*,6,360">
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" Margin="10,4,14,8">
-          <StackPanel Orientation="Horizontal" Spacing="4">
+        <!-- breakpoint notice -->
+        <Border DockPanel.Dock="Top" x:Name="BreakpointBannerCard" Classes="banner warning" Margin="0,8,0,0"
+                IsVisible="{Binding BreakpointBanner, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Data="{StaticResource BreakIcon}" Stroke="{DynamicResource ChipUnknownFg}" StrokeThickness="1.8" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding BreakpointBanner}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+
+        <!-- filter chips -->
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,8,0,8">
+          <WrapPanel Grid.Column="0" ItemSpacing="2" LineSpacing="2">
             <Button Classes="chip" Classes.on="{Binding IsAllFilter}" Content="{Binding AllChip}" Command="{Binding SetFilterCommand}" CommandParameter="All" />
             <Button Classes="chip" Classes.on="{Binding IsErrorsFilter}" Content="{Binding ErrorsChip}" Command="{Binding SetFilterCommand}" CommandParameter="Errors" />
             <Button Classes="chip" Classes.on="{Binding IsJsonFilter}" Content="JSON" Command="{Binding SetFilterCommand}" CommandParameter="Json" />
             <Button Classes="chip" Classes.on="{Binding IsImagesFilter}" Content="Images" Command="{Binding SetFilterCommand}" CommandParameter="Images" />
             <Button Classes="chip" Classes.on="{Binding IsSlowFilter}" Content="Slow &gt; 1 s" Command="{Binding SetFilterCommand}" CommandParameter="Slow" />
+          </WrapPanel>
+          <StackPanel Grid.Column="1" x:Name="TunnelsPill" Orientation="Horizontal" Spacing="8" Background="Transparent" VerticalAlignment="Center"
+                      ToolTip.Tip="Connections from your apps to hosts outside your decrypt-only list">
+            <TextBlock Text="{Binding TunnelText}" FontSize="12" Foreground="{DynamicResource InkSoft}" VerticalAlignment="Center" />
+            <ToggleSwitch Classes="small" IsChecked="{Binding ShowTunnels}" VerticalAlignment="Center" AutomationProperties.Name="Show tunnels" />
           </StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-            <Button Classes="tool" Content="{Binding PauseText}" Command="{Binding TogglePauseCommand}" ToolTip.Tip="Keep the proxy running but stop recording for a moment" />
-            <Button Classes="tool" Content="Clear" Command="{Binding ClearCommand}" />
-            <Button Classes="tool" Content="Replay" Command="{Binding ReplayCommand}" ToolTip.Tip="Send the selected request again" />
-            <Button Classes="tool" Content="Edit and resend" Command="{Binding EditAndResendCommand}" />
-            <Button Classes="tool" Content="Compare" Command="{Binding CompareCommand}" ToolTip.Tip="Select two requests with Ctrl/Cmd+click, then compare" />
-            <Button x:Name="OpenButton" Classes="tool" Content="Open" Command="{Binding OpenSessionCommand}" ToolTip.Tip="Open a saved session or a .har file from a browser, Proxyman, Fiddler or Charles" />
-            <Button Classes="tool" Content="Save" Command="{Binding SaveHarCommand}" ToolTip.Tip="Save all requests as a .har file you can open again or attach to a bug report" />
-          </StackPanel>
-          <CheckBox Grid.Column="3" IsChecked="{Binding ShowTunnels}" Content="{Binding TunnelText}" FontSize="12"
-                    ToolTip.Tip="Connections from your apps to hosts outside your decrypt-only list" />
         </Grid>
 
-        <DataGrid Grid.Row="1" x:Name="FlowGrid" ItemsSource="{Binding Flows}" SelectedItem="{Binding SelectedFlow}" IsReadOnly="True"
-                  AutoGenerateColumns="False" GridLinesVisibility="None" CanUserResizeColumns="True" SelectionMode="Extended"
-                  HeadersVisibility="Column" RowHeight="30" BorderThickness="0">
-          <DataGrid.ContextMenu>
-            <ContextMenu>
-              <MenuItem Header="Copy URL" Command="{Binding CopyUrlCommand}" />
-              <MenuItem Header="Copy as cURL" Command="{Binding CopyCurlCommand}" />
-              <MenuItem Header="Download response as CSV…" Command="{Binding DownloadResponseCsvFromListCommand}" />
-              <MenuItem Header="Copy as Python" Command="{Binding CopyCodeCommand}" CommandParameter="Python" />
-              <MenuItem Header="Copy as JavaScript" Command="{Binding CopyCodeCommand}" CommandParameter="JavaScript" />
-              <MenuItem Header="Copy as C#" Command="{Binding CopyCodeCommand}" CommandParameter="C#" />
-              <MenuItem Header="Send to Postman" Command="{Binding SendToPostmanCommand}" />
-              <Separator />
-              <MenuItem Header="Replay" Command="{Binding ReplayCommand}" />
-              <MenuItem Header="Edit and resend…" Command="{Binding EditAndResendCommand}" />
-              <MenuItem Header="Compare selected two" Command="{Binding CompareCommand}" />
-              <Separator />
-              <MenuItem Header="Mock this response…" Command="{Binding MockFromSelectedCommand}" />
-              <MenuItem Header="Map Local (answer from a file)…" Command="{Binding MapLocalFromSelectedCommand}" />
-              <MenuItem Header="Map Remote (send to another server)…" Command="{Binding MapRemoteFromSelectedCommand}" />
-              <MenuItem Header="Add breakpoint for this URL…" Command="{Binding BreakpointFromSelectedCommand}" />
-            </ContextMenu>
-          </DataGrid.ContextMenu>
-          <DataGrid.Columns>
-            <DataGridTextColumn Header="#" Binding="{Binding Id}" Width="52" />
-            <DataGridTemplateColumn Header="Method" Width="88">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate x:DataType="vm:FlowVm">
-                  <Border Classes="method" Classes.get="{Binding IsGet}" Classes.post="{Binding IsPost}" Classes.put="{Binding IsPut}" Classes.del="{Binding IsDelete}"
-                          CornerRadius="999" Padding="8,1" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <TextBlock Text="{Binding Method}" FontSize="11" FontWeight="Medium" />
-                  </Border>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Status" Width="82">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate x:DataType="vm:FlowVm">
-                  <StackPanel Classes="status" Classes.ok="{Binding StatusOk}" Classes.bad="{Binding StatusBad}" Classes.info="{Binding StatusInfo}"
-                              Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Ellipse Width="8" Height="8" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding Status}" />
-                  </StackPanel>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Host and path" Width="*">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate x:DataType="vm:FlowVm">
-                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip.Tip="{Binding Url}">
-                    <TextBlock Text="{Binding Host}" FontWeight="Medium" />
-                    <TextBlock Text="{Binding PathText}" Classes="muted" TextTrimming="CharacterEllipsis" />
-                  </StackPanel>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="" Width="70">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate x:DataType="vm:FlowVm">
-                  <Border Background="{DynamicResource TsChipOn}" CornerRadius="5" Padding="6,1" HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding HasTag}">
-                    <TextBlock Text="{Binding Tag}" Foreground="{DynamicResource TsChipOnText}" FontSize="11" />
-                  </Border>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTextColumn Header="App" Binding="{Binding App}" Width="120" />
-            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="90" />
-            <DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="72" />
-            <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="72" />
-          </DataGrid.Columns>
-        </DataGrid>
-        <TextBlock Grid.Row="1" Text="{Binding StartHintText}" Classes="muted"
-                   HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ShowStartHint}" />
-        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" IsVisible="{Binding ShowFilterHint}">
-          <TextBlock Text="No requests match the current filter or search." Classes="muted" HorizontalAlignment="Center" />
-          <Button Classes="tool" Content="Clear filter" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Center" />
-        </StackPanel>
-        <Border x:Name="TunnelHint" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620" Padding="20,16"
-                CornerRadius="20" BorderThickness="0" Background="{DynamicResource TsSheet}"
-                IsVisible="{Binding ShowTunnelHint}">
-          <StackPanel Spacing="8">
-            <TextBlock Text="{Binding TunnelHintTitle}" FontWeight="SemiBold" FontSize="15" />
-            <TextBlock Text="{Binding TunnelHintDetail}" Classes="muted" TextWrapping="Wrap" />
-            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
-              <Button Classes="primary" Content="{Binding DecryptSuggestedText}" Command="{Binding DecryptSuggestedCommand}" />
-              <Button Classes="tool" Content="Decrypt all hosts" Command="{Binding DecryptAllHostsCommand}"
-                      ToolTip.Tip="Empty the decrypt-only list so every host of the selected apps is decrypted" />
-              <Button Classes="tool" Content="Edit list…" Command="{Binding OpenSettingsCommand}" />
-            </StackPanel>
-          </StackPanel>
-        </Border>
-
-        <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" Background="Transparent" Height="6" VerticalAlignment="Stretch" />
-
-        <!-- inspector -->
-        <Border Grid.Row="3" Classes="sheet" Margin="0,0,8,0" Padding="12,8,12,8">
-        <Grid>
-          <Border Width="36" Height="4" CornerRadius="2" Background="{DynamicResource TsBorder}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-4,0,0" />
-          <TabControl x:Name="Inspector" Classes="sheet" Padding="0,8,0,0">
-            <TabItem Header="Body">
-              <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,*">
-                <Grid Grid.Row="0" Grid.Column="0" ColumnDefinitions="*,Auto,Auto,Auto" Margin="2,0,0,4">
-                  <TextBlock Text="Request" Classes="caption" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" x:Name="RequestCsvButton" Classes="icon" Command="{Binding DownloadRequestCsvCommand}" IsVisible="{Binding CanDownloadRequestCsv}"
-                          ToolTip.Tip="Download as CSV: choose a list and see a preview, then save a file that opens in Excel"><Path Classes="csv" /></Button>
-                  <Button Grid.Column="2" x:Name="SaveRequestBodyButton" Classes="icon" Command="{Binding SaveRequestBodyCommand}" IsVisible="{Binding CanSaveRequestBody}" ToolTip.Tip="Save the full request body to a file"><Path Classes="save" /></Button>
-                  <Button Grid.Column="3" Classes="icon" Command="{Binding CopyRequestBodyCommand}" ToolTip.Tip="Copy request body"><Path Classes="copy" /></Button>
-                </Grid>
-                <Border Grid.Row="1" Grid.Column="0" Classes="pane">
-                  <Panel>
-                    <TextBox Classes="mono" Text="{Binding RequestBodyText, Mode=OneWay}" IsVisible="{Binding RequestIsText}" />
-                    <TreeView x:Name="RequestTreeView" ItemsSource="{Binding RequestTree}" IsVisible="{Binding RequestIsJson}" Classes="json" />
-                  </Panel>
-                </Border>
-                <Grid Grid.Row="0" Grid.Column="2" ColumnDefinitions="*,Auto,Auto,Auto" Margin="2,0,0,4">
-                  <TextBlock Text="Response" Classes="caption" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" x:Name="ResponseCsvButton" Classes="icon" Command="{Binding DownloadResponseCsvCommand}" IsVisible="{Binding CanDownloadResponseCsv}"
-                          ToolTip.Tip="Download as CSV: choose a list and see a preview, then save a file that opens in Excel"><Path Classes="csv" /></Button>
-                  <Button Grid.Column="2" x:Name="SaveResponseBodyButton" Classes="icon" Command="{Binding SaveResponseBodyCommand}" IsVisible="{Binding CanSaveResponseBody}" ToolTip.Tip="Save the full response body to a file"><Path Classes="save" /></Button>
-                  <Button Grid.Column="3" Classes="icon" Command="{Binding CopyResponseBodyCommand}" ToolTip.Tip="Copy response body (large bodies are saved to a file instead)"><Path Classes="copy" /></Button>
-                </Grid>
-                <Border Grid.Row="1" Grid.Column="2" Classes="pane">
-                  <Panel>
-                    <TextBox Classes="mono" Text="{Binding ResponseBodyText, Mode=OneWay}" IsVisible="{Binding ResponseIsText}" />
-                    <TreeView x:Name="ResponseTreeView" ItemsSource="{Binding ResponseTree}" IsVisible="{Binding ResponseIsJson}" Classes="json" />
-                    <Image Source="{Binding ResponseImage}" IsVisible="{Binding HasResponseImage}" Stretch="Uniform" MaxHeight="280" Margin="10" />
-                  </Panel>
-                </Border>
+        <!-- request list card | inspector card -->
+        <Grid x:Name="CaptureCards" ColumnDefinitions="6*,8,5*">
+          <Border Grid.Column="0" x:Name="RequestsCard" Classes="card tight" ClipToBounds="True" MinWidth="360">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" ClipToBounds="True">
+                  <Button Classes="tool" Content="{Binding PauseText}" Command="{Binding TogglePauseCommand}" ToolTip.Tip="Keep the proxy running but stop recording for a moment" />
+                  <Button Classes="tool" Content="Clear" Command="{Binding ClearCommand}" ToolTip.Tip="Remove all requests from the list" />
+                  <Button x:Name="ReplayToolButton" Classes="tool" Content="Replay" Command="{Binding ReplayCommand}" ToolTip.Tip="Send the selected request again" />
+                  <Button x:Name="EditToolButton" Classes="tool" Content="Edit and resend" Command="{Binding EditAndResendCommand}" ToolTip.Tip="Change the selected request, then send it" />
+                  <Button x:Name="ListMoreButton" Classes="bar overflow" ToolTip.Tip="More: compare, open, save" AutomationProperties.Name="More list actions">
+                    <Path Data="{StaticResource MoreIcon}" />
+                    <Button.Flyout>
+                      <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem x:Name="ReplayMenuItem" Header="Replay" Command="{Binding ReplayCommand}" IsVisible="False" />
+                        <MenuItem x:Name="EditMenuItem" Header="Edit and resend…" Command="{Binding EditAndResendCommand}" IsVisible="False" />
+                        <MenuItem Header="Compare selected two" Command="{Binding CompareCommand}" ToolTip.Tip="Select two requests with Ctrl/Cmd+click, then compare" />
+                        <MenuItem Header="Open session or .har…" Command="{Binding OpenSessionCommand}" />
+                        <MenuItem Header="Save as .har…" Command="{Binding SaveHarCommand}" ToolTip.Tip="Save all requests as a .har file you can open again or attach to a bug report" />
+                      </MenuFlyout>
+                    </Button.Flyout>
+                  </Button>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                  <Button x:Name="OpenButton" Classes="bar" Command="{Binding OpenSessionCommand}" AutomationProperties.Name="Open"
+                          ToolTip.Tip="Open a saved session or a .har file from a browser, Proxyman, Fiddler or Charles"><Path Data="{StaticResource FolderIcon}" /></Button>
+                  <Button x:Name="MocksButton" Classes="bar" AutomationProperties.Name="Mock responses" Command="{Binding OpenMocksCommand}" ToolTip.Tip="Mock responses"><Path Data="{StaticResource MockIcon}" /></Button>
+                  <Button x:Name="BreakpointsButton" Classes="bar" AutomationProperties.Name="Breakpoints" Command="{Binding OpenBreakpointsCommand}" ToolTip.Tip="Breakpoints"><Path Data="{StaticResource BreakIcon}" /></Button>
+                  <Button x:Name="MapsButton" Classes="bar" AutomationProperties.Name="Map Local and Map Remote" Command="{Binding OpenMapsCommand}" ToolTip.Tip="Map Local and Map Remote: answer from a file, or send to another server"><Path Data="{StaticResource MapIcon}" /></Button>
+                  <Button x:Name="ResetButton" Classes="bar" AutomationProperties.Name="Reset all" Command="{Binding ResetAllCommand}" ToolTip.Tip="Reset all (keeps favourites and selected apps)"><Path Data="{StaticResource ResetIcon}" /></Button>
+                </StackPanel>
               </Grid>
-            </TabItem>
-            <TabItem Header="Headers">
-              <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,*">
-                <Grid Grid.Row="0" Grid.Column="0" ColumnDefinitions="*,Auto" Margin="2,0,0,4">
-                  <TextBlock Text="Request headers" Classes="caption" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Classes="icon" Command="{Binding CopyRequestHeadersCommand}" ToolTip.Tip="Copy request headers"><Path Classes="copy" /></Button>
-                </Grid>
-                <Border Grid.Row="1" Grid.Column="0" Classes="pane" Padding="10,6">
-                  <ScrollViewer>
-                    <StackPanel>
-                      <ItemsControl ItemsSource="{Binding RequestHeaders}" ItemTemplate="{StaticResource NameValueRow}" />
-                      <Expander Header="Token (JWT) decoded" IsVisible="{Binding HasJwt}" Margin="0,8,0,0" HorizontalAlignment="Stretch" IsExpanded="True">
-                        <Grid ColumnDefinitions="*,Auto">
-                          <SelectableTextBlock Text="{Binding JwtText}" FontFamily="Menlo,Consolas,monospace" FontSize="12" TextWrapping="Wrap" />
-                          <Button Grid.Column="1" Classes="icon" VerticalAlignment="Top" Command="{Binding CopyJwtCommand}" ToolTip.Tip="Copy token details"><Path Classes="copy" /></Button>
-                        </Grid>
-                      </Expander>
+              <Border DockPanel.Dock="Top" Classes="divider" />
+
+              <Panel>
+                <DataGrid x:Name="FlowGrid" Classes.fullurls="{Binding FullUrls}" ItemsSource="{Binding Flows}" SelectedItem="{Binding SelectedFlow}" IsReadOnly="True"
+                          AutoGenerateColumns="False" GridLinesVisibility="None" CanUserResizeColumns="True" SelectionMode="Extended"
+                          HeadersVisibility="Column" BorderThickness="0" Background="Transparent">
+                  <DataGrid.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Copy URL" Command="{Binding CopyUrlCommand}" />
+                      <MenuItem Header="Copy as cURL" Command="{Binding CopyCurlCommand}" />
+                      <MenuItem Header="Download response as CSV…" Command="{Binding DownloadResponseCsvFromListCommand}" />
+                      <MenuItem Header="Copy as Python" Command="{Binding CopyCodeCommand}" CommandParameter="Python" />
+                      <MenuItem Header="Copy as JavaScript" Command="{Binding CopyCodeCommand}" CommandParameter="JavaScript" />
+                      <MenuItem Header="Copy as C#" Command="{Binding CopyCodeCommand}" CommandParameter="C#" />
+                      <MenuItem Header="Send to Postman" Command="{Binding SendToPostmanCommand}" />
+                      <MenuItem Header="Add to collection…" Command="{Binding Runner.AddToCollectionCommand}" />
+                      <Separator />
+                      <MenuItem Header="Replay" Command="{Binding ReplayCommand}" />
+                      <MenuItem Header="Edit and resend…" Command="{Binding EditAndResendCommand}" />
+                      <MenuItem Header="Compare selected two" Command="{Binding CompareCommand}" />
+                      <Separator />
+                      <MenuItem Header="Mock this response…" Command="{Binding MockFromSelectedCommand}" />
+                      <MenuItem Header="Map Local (answer from a file)…" Command="{Binding MapLocalFromSelectedCommand}" />
+                      <MenuItem Header="Map Remote (send to another server)…" Command="{Binding MapRemoteFromSelectedCommand}" />
+                      <MenuItem Header="Add breakpoint for this URL…" Command="{Binding BreakpointFromSelectedCommand}" />
+                    </ContextMenu>
+                  </DataGrid.ContextMenu>
+                  <DataGrid.Styles>
+                    <!-- the whole value on hover -->
+                    <Style Selector="DataGridCell TextBlock#CellTextBlock">
+                      <Setter Property="ToolTip.Tip" Value="{Binding $self.Text}" />
+                    </Style>
+                    <!-- one line per request, or the whole address on as many lines as it needs (button in the column title) -->
+                    <Style Selector="Grid.urlCell"><Setter Property="Margin" Value="8,0" /></Style>
+                    <Style Selector="TextBlock.url"><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+                    <Style Selector="DataGrid.fullurls"><Setter Property="RowHeight" Value="NaN" /></Style>
+                    <Style Selector="DataGrid.fullurls Grid.urlCell"><Setter Property="Margin" Value="8,5" /></Style>
+                    <Style Selector="DataGrid.fullurls TextBlock.url"><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="TextTrimming" Value="None" /></Style>
+                  </DataGrid.Styles>
+                  <DataGrid.Columns>
+                    <!-- App, #, Type and Size are shown by MainWindow.FitColumns only when the list has room for them.
+                         MinWidth = what the content needs: the grid squeezes columns down to it (an empty window did) -->
+                    <DataGridTextColumn Header="#" Binding="{Binding Id}" CellStyleClasses="num" Width="48" MinWidth="48" />
+                    <DataGridTemplateColumn Header="Method" Width="68" MinWidth="68">
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate x:DataType="vm:FlowVm">
+                          <Border Classes="method" Classes.get="{Binding IsGet}" Classes.post="{Binding IsPost}" Classes.put="{Binding IsPut}"
+                                  Classes.patch="{Binding IsPatch}" Classes.del="{Binding IsDelete}"
+                                  HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <TextBlock Text="{Binding Method}" />
+                          </Border>
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Host and path" Width="*" MinWidth="106">
+                      <DataGridTemplateColumn.HeaderTemplate>
+                        <DataTemplate>
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                            <Button x:Name="FullUrlsButton" Classes="icon urls" Classes.on="{Binding $parent[Window].((vm:MainViewModel)DataContext).FullUrls}"
+                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ToggleFullUrlsCommand}"
+                                    ToolTip.Tip="{Binding $parent[Window].((vm:MainViewModel)DataContext).FullUrlsTip}" AutomationProperties.Name="{Binding $parent[Window].((vm:MainViewModel)DataContext).FullUrlsTip}">
+                              <Path Data="{StaticResource ExpandIcon}" Classes="strokeIcon" Width="12" Height="12" />
+                            </Button>
+                          </StackPanel>
+                        </DataTemplate>
+                      </DataGridTemplateColumn.HeaderTemplate>
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate x:DataType="vm:FlowVm">
+                          <Grid Classes="urlCell" ColumnDefinitions="*,Auto" VerticalAlignment="Center" Background="Transparent">
+                            <ToolTip.Tip>
+                              <StackPanel Spacing="2" MaxWidth="520">
+                                <TextBlock Text="{Binding Url}" TextWrapping="Wrap" />
+                                <TextBlock Classes="caption"><Run Text="{Binding App}" /><Run Text="  ·  " /><Run Text="{Binding Type}" /><Run Text="  ·  " /><Run Text="{Binding Size}" /></TextBlock>
+                              </StackPanel>
+                            </ToolTip.Tip>
+                            <TextBlock Classes="url" VerticalAlignment="Center">
+                              <Run Text="{Binding Host}" Foreground="{DynamicResource Muted}" /><Run Text="{Binding PathText}" />
+                            </TextBlock>
+                            <Border Grid.Column="1" Classes="statusChip accent" Margin="6,0,0,0" IsVisible="{Binding HasTag}">
+                              <TextBlock Text="{Binding Tag}" />
+                            </Border>
+                          </Grid>
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="App" Binding="{Binding App}" Width="110" MinWidth="110" />
+                    <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="84" MinWidth="84" />
+                    <DataGridTextColumn Header="Size" Binding="{Binding Size}" CellStyleClasses="num" Width="76" MinWidth="76" />
+                    <DataGridTemplateColumn Header="Status" Width="60" MinWidth="60">
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate x:DataType="vm:FlowVm">
+                          <Border Classes="statusChip plain" Classes.success="{Binding StatusOk}" Classes.failed="{Binding StatusBad}" Classes.exists="{Binding StatusInfo}"
+                                  Margin="8,0,0,0" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <TextBlock Text="{Binding Status}" FontFamily="{StaticResource MonoFont}" Margin="0,1,0,0" />
+                          </Border>
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Time" Binding="{Binding Time}" CellStyleClasses="num" Width="76" MinWidth="76" />
+                  </DataGrid.Columns>
+                </DataGrid>
+                <StackPanel x:Name="StartHint" Classes="emptyState" IsVisible="{Binding ShowStartHint}">
+                  <Border Classes="emptyIcon"><Path Classes="strokeIcon" Data="{StaticResource NavCaptureIcon}" /></Border>
+                  <TextBlock Text="No requests yet" Classes="cardTitle" HorizontalAlignment="Center" />
+                  <TextBlock Text="{Binding StartHintText}" Classes="muted" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                </StackPanel>
+                <StackPanel x:Name="FilterHint" Classes="emptyState" IsVisible="{Binding ShowFilterHint}">
+                  <Border Classes="emptyIcon"><Path Classes="strokeIcon" Data="{StaticResource SearchIcon}" /></Border>
+                  <TextBlock Text="No requests match the current filter or search." Classes="muted" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                  <Button Classes="secondary small" Content="Clear filter" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                </StackPanel>
+                <Border x:Name="TunnelHint" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="16" Padding="16"
+                        CornerRadius="{StaticResource PanelRadius}" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource SurfaceSunken}"
+                        IsVisible="{Binding ShowTunnelHint}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding TunnelHintTitle}" Classes="cardTitle" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding TunnelHintDetail}" Classes="muted" TextWrapping="Wrap" />
+                    <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="0,6,0,0">
+                      <Button Classes="primary" Content="{Binding DecryptSuggestedText}" Command="{Binding DecryptSuggestedCommand}" />
+                      <Button Classes="secondary" Content="Decrypt all hosts" Command="{Binding DecryptAllHostsCommand}"
+                              ToolTip.Tip="Empty the decrypt-only list so every host of the selected apps is decrypted" />
+                      <Button Classes="secondary" Content="Edit list…" Command="{Binding OpenSettingsCommand}" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+              </Panel>
+            </DockPanel>
+          </Border>
+
+          <GridSplitter Grid.Column="1" x:Name="CardsSplitter" Classes="columns" ResizeDirection="Columns" ToolTip.Tip="Drag left or right" AutomationProperties.Name="Divider between the list and the details" />
+
+          <!-- inspector card -->
+          <Border Grid.Column="2" x:Name="InspectorCard" Classes="card" Padding="10,8,10,10" MinWidth="300">
+            <DockPanel>
+              <!-- selected request: method, path, status -->
+              <Panel DockPanel.Dock="Top" Margin="0,0,0,4" MinHeight="28" IsVisible="{Binding HasSelection}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" IsVisible="{Binding HasSelection}">
+                  <Border Grid.Column="0" Classes="method" Classes.get="{Binding SelectedFlow.IsGet, FallbackValue=False}" Classes.post="{Binding SelectedFlow.IsPost, FallbackValue=False}"
+                          Classes.put="{Binding SelectedFlow.IsPut, FallbackValue=False}" Classes.patch="{Binding SelectedFlow.IsPatch, FallbackValue=False}"
+                          Classes.del="{Binding SelectedFlow.IsDelete, FallbackValue=False}" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedFlow.Method, FallbackValue=''}" />
+                  </Border>
+                  <TextBlock Grid.Column="1" Text="{Binding SelectedFlow.PathText, FallbackValue=''}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                             VerticalAlignment="Center" ToolTip.Tip="{Binding SelectedFlow.Url, FallbackValue=''}" />
+                  <Border Grid.Column="2" Classes="statusChip" Classes.success="{Binding SelectedFlow.StatusOk, FallbackValue=False}"
+                          Classes.failed="{Binding SelectedFlow.StatusBad, FallbackValue=False}" Classes.exists="{Binding SelectedFlow.StatusInfo, FallbackValue=False}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding SelectedFlow.Status, FallbackValue=''}" />
+                      <TextBlock Text="{Binding SelectedFlow.Time, FallbackValue=''}" IsVisible="{Binding SelectedFlow.Time, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
                     </StackPanel>
-                  </ScrollViewer>
-                </Border>
-                <Grid Grid.Row="0" Grid.Column="2" ColumnDefinitions="*,Auto" Margin="2,0,0,4">
-                  <TextBlock Text="Response headers" Classes="caption" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Classes="icon" Command="{Binding CopyResponseHeadersCommand}" ToolTip.Tip="Copy response headers"><Path Classes="copy" /></Button>
+                  </Border>
                 </Grid>
-                <Border Grid.Row="1" Grid.Column="2" Classes="pane" Padding="10,6">
-                  <ScrollViewer><ItemsControl ItemsSource="{Binding ResponseHeaders}" ItemTemplate="{StaticResource NameValueRow}" /></ScrollViewer>
-                </Border>
-              </Grid>
-            </TabItem>
-            <TabItem Header="Params">
-              <Border Classes="pane" Padding="12,8">
-                <ScrollViewer>
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="This request has no query string or form fields." Classes="muted" IsVisible="{Binding NoParams}" />
-                    <TextBlock Text="Query string" Classes="caption" IsVisible="{Binding HasQuery}" />
-                    <ItemsControl ItemsSource="{Binding QueryParams}" ItemTemplate="{StaticResource NameValueRow}" IsVisible="{Binding HasQuery}" />
-                    <TextBlock Text="Form fields (decoded)" Classes="caption" Margin="0,8,0,0" IsVisible="{Binding HasForm}" />
-                    <ItemsControl ItemsSource="{Binding FormFields}" ItemTemplate="{StaticResource NameValueRow}" IsVisible="{Binding HasForm}" />
-                  </StackPanel>
-                </ScrollViewer>
-              </Border>
-            </TabItem>
-            <TabItem Header="Cookies">
-              <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,*">
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Sent by the app" Classes="caption" Margin="2,0,0,4" />
-                <Border Grid.Row="1" Grid.Column="0" Classes="pane" Padding="10,6">
-                  <ScrollViewer><ItemsControl ItemsSource="{Binding RequestCookies}" ItemTemplate="{StaticResource NameValueRow}" /></ScrollViewer>
-                </Border>
-                <TextBlock Grid.Row="0" Grid.Column="2" Text="Set by the server" Classes="caption" Margin="2,0,0,4" />
-                <Border Grid.Row="1" Grid.Column="2" Classes="pane" Padding="10,6">
-                  <ScrollViewer><ItemsControl ItemsSource="{Binding ResponseCookies}" ItemTemplate="{StaticResource NameValueRow}" /></ScrollViewer>
-                </Border>
-              </Grid>
-            </TabItem>
-            <TabItem Header="Timing">
-              <Border Classes="pane" Padding="12,8">
-                <ScrollViewer><ItemsControl ItemsSource="{Binding TimingRows}" ItemTemplate="{StaticResource NameValueRow}" /></ScrollViewer>
-              </Border>
-            </TabItem>
-            <TabItem Header="Raw">
-              <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,*">
-                <Grid Grid.Row="0" Grid.Column="0" ColumnDefinitions="*,Auto" Margin="2,0,0,4">
-                  <TextBlock Text="Request" Classes="caption" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Classes="icon" Command="{Binding CopyRequestCommand}" ToolTip.Tip="Copy request"><Path Classes="copy" /></Button>
-                </Grid>
-                <Border Grid.Row="1" Grid.Column="0" Classes="pane"><TextBox Classes="mono" Text="{Binding RequestText, Mode=OneWay}" /></Border>
-                <Grid Grid.Row="0" Grid.Column="2" ColumnDefinitions="*,Auto" Margin="2,0,0,4">
-                  <TextBlock Text="Response" Classes="caption" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Classes="icon" Command="{Binding CopyResponseCommand}" ToolTip.Tip="Copy response"><Path Classes="copy" /></Button>
-                </Grid>
-                <Border Grid.Row="1" Grid.Column="2" Classes="pane"><TextBox Classes="mono" Text="{Binding ResponseText, Mode=OneWay}" /></Border>
-              </Grid>
-            </TabItem>
-            <TabItem Header="Hex">
-              <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,*">
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Request body" Classes="caption" Margin="2,5,0,9" />
-                <Border Grid.Row="1" Grid.Column="0" Classes="pane"><TextBox Classes="mono" TextWrapping="NoWrap" Text="{Binding RequestHexText, Mode=OneWay}" /></Border>
-                <TextBlock Grid.Row="0" Grid.Column="2" Text="Response body" Classes="caption" Margin="2,5,0,9" />
-                <Border Grid.Row="1" Grid.Column="2" Classes="pane"><TextBox Classes="mono" TextWrapping="NoWrap" Text="{Binding ResponseHexText, Mode=OneWay}" /></Border>
-              </Grid>
-            </TabItem>
-          </TabControl>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="2" Margin="0,0,0,0">
-            <Button Classes="tool" Content="{Binding TreeToggleText}" Command="{Binding ToggleTreeCommand}" ToolTip.Tip="Switch JSON between tree and raw text" FontSize="12" />
-            <Button Classes="tool" Content="Expand all" Command="{Binding ExpandAllCommand}" FontSize="12" />
-            <Button Classes="tool" Content="Collapse all" Command="{Binding CollapseAllCommand}" FontSize="12" />
-            <Rectangle Width="1" Height="18" Fill="{DynamicResource TsBorder}" Margin="4,0" />
-            <Button Classes="tool" Content="Copy cURL" Command="{Binding CopyCurlCommand}" FontSize="12" />
-            <Button x:Name="CodeButton" Classes="tool" Content="Code ▾" FontSize="12" ToolTip.Tip="Copy this request as code">
-              <Button.Flyout>
-                <MenuFlyout Placement="BottomEdgeAlignedRight">
-                  <MenuItem Header="Python (requests)" Command="{Binding CopyCodeCommand}" CommandParameter="Python" />
-                  <MenuItem Header="JavaScript (fetch)" Command="{Binding CopyCodeCommand}" CommandParameter="JavaScript" />
-                  <MenuItem Header="C# (HttpClient)" Command="{Binding CopyCodeCommand}" CommandParameter="C#" />
-                </MenuFlyout>
-              </Button.Flyout>
-            </Button>
-            <Button Classes="primary" Content="Send to Postman" Command="{Binding SendToPostmanCommand}" FontSize="12" Padding="14,5" Margin="4,0,0,0"
-                    ToolTip.Tip="Save this request to your Postman workspace (Settings > Postman)" />
-          </StackPanel>
-        </Grid>
-        </Border>
-      </Grid>
-    </Grid>
-  </DockPanel>
+              </Panel>
 
-  <!-- notification banner: floats top-right, hides itself -->
-  <Border x:Name="Notice" Classes="notice" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,40"
-          MinWidth="300" MaxWidth="440" IsVisible="{Binding HasNotice}" ClipToBounds="True">
-    <Grid ColumnDefinitions="4,Auto,*,Auto">
+              <!-- actions -->
+              <WrapPanel x:Name="InspectorActions" DockPanel.Dock="Bottom" ItemSpacing="4" LineSpacing="4" Margin="0,10,0,0" IsVisible="{Binding HasSelection}">
+                <Button Classes="secondary small" Content="Copy cURL" Command="{Binding CopyCurlCommand}" />
+                <Button x:Name="CodeButton" Classes="secondary small" ToolTip.Tip="Copy this request as code">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Code" VerticalAlignment="Center" />
+                    <Path Data="M6,9 L12,15 L18,9" Width="9" Height="5" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                      <MenuItem Header="Python (requests)" Command="{Binding CopyCodeCommand}" CommandParameter="Python" />
+                      <MenuItem Header="JavaScript (fetch)" Command="{Binding CopyCodeCommand}" CommandParameter="JavaScript" />
+                      <MenuItem Header="C# (HttpClient)" Command="{Binding CopyCodeCommand}" CommandParameter="C#" />
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
+                <Button x:Name="AddToCollectionButton" Classes="tonal small" Content="Add to collection" Command="{Binding Runner.AddToCollectionCommand}"
+                        ToolTip.Tip="{Binding Runner.AddTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.HelpText="{Binding Runner.AddTip}" />
+                <Button x:Name="InspectorMoreButton" Classes="secondary small overflow" Width="28" Padding="0" ToolTip.Tip="More: download CSV, Send to Postman"
+                        AutomationProperties.Name="More request actions">
+                  <Path Data="{StaticResource MoreIcon}" />
+                  <Button.Flyout>
+                    <MenuFlyout Placement="TopEdgeAlignedRight">
+                      <MenuItem x:Name="DownloadCsvButton" Header="Download response as CSV…" Command="{Binding DownloadResponseCsvCommand}" IsVisible="{Binding CanDownloadResponseCsv}"
+                                ToolTip.Tip="Choose a list and see a preview, then save a file that opens in Excel" />
+                      <MenuItem Header="Send to Postman" Command="{Binding SendToPostmanCommand}" ToolTip.Tip="Save this request to your Postman workspace (Settings > Postman)" />
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
+              </WrapPanel>
+
+              <Panel>
+              <StackPanel x:Name="InspectorEmpty" Classes="emptyState" IsVisible="{Binding !HasSelection}">
+                <Border Classes="emptyIcon"><Path Classes="strokeIcon" Data="{StaticResource CodeIcon}" /></Border>
+                <TextBlock Text="Nothing selected" Classes="cardTitle" HorizontalAlignment="Center" />
+                <TextBlock Text="Select a request to inspect it." Classes="muted" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+              </StackPanel>
+              <TabControl x:Name="Inspector" Classes="sheet" Padding="0,8,0,0" IsVisible="{Binding HasSelection}">
+                <TabItem Header="Body">
+                  <!-- a short inspector scrolls the tab instead of letting the panes cover their labels (height set in code) -->
+                  <ScrollViewer x:Name="BodyScroll">
+                  <Grid x:Name="BodyGrid" Height="220">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="2*" MinHeight="60" /><RowDefinition Height="Auto" /><RowDefinition Height="3*" MinHeight="80" /></Grid.RowDefinitions>
+                    <Grid Grid.Row="1" x:Name="RequestHead" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="2,0,0,4">
+                      <TextBlock Text="Request" Classes="sectionLabel" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" x:Name="RequestCsvButton" Classes="icon" Command="{Binding DownloadRequestCsvCommand}" IsVisible="{Binding CanDownloadRequestCsv}"
+                              ToolTip.Tip="Download as CSV: choose a list and see a preview, then save a file that opens in Excel"><Path Classes="csv" /></Button>
+                      <Button Grid.Column="2" x:Name="SaveRequestBodyButton" Classes="icon" Command="{Binding SaveRequestBodyCommand}" IsVisible="{Binding CanSaveRequestBody}" ToolTip.Tip="Save the full request body to a file"><Path Classes="save" /></Button>
+                      <Button Grid.Column="3" Classes="icon" Command="{Binding CopyRequestBodyCommand}" ToolTip.Tip="Copy request body"><Path Classes="copy" /></Button>
+                      <Button Grid.Column="4" x:Name="RequestFullButton" Classes="icon" ToolTip.Tip="Full size" AutomationProperties.Name="Show the request in full size"><Path Classes="strokeIcon full" /></Button>
+                    </Grid>
+                    <Border Grid.Row="2" x:Name="RequestPane" Classes="pane">
+                      <Panel>
+                        <TextBox Classes="mono" Text="{Binding RequestBodyText, Mode=OneWay}" IsVisible="{Binding RequestIsText}" />
+                        <TreeView x:Name="RequestTreeView" ItemsSource="{Binding RequestTree}" IsVisible="{Binding RequestIsJson}" Classes="json" />
+                      </Panel>
+                    </Border>
+                    <GridSplitter Grid.Row="3" x:Name="BodySplitter" Classes="rows" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" VerticalAlignment="Top" ToolTip.Tip="Drag up or down to give one box more room; double-click to go back" AutomationProperties.Name="Divider between the two boxes" />
+                    <Grid Grid.Row="3" x:Name="ResponseHead" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="2,10,0,4">
+                      <TextBlock Text="Response" Classes="sectionLabel" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" x:Name="TreeToggleButton" Classes="icon" IsVisible="{Binding HasJsonTree}" Command="{Binding ToggleTreeCommand}" AutomationProperties.Name="{Binding TreeToggleText}"
+                              ToolTip.Tip="{Binding TreeToggleText, StringFormat='Show JSON as {0}'}"><Path Data="{StaticResource CodeIcon}" Classes="strokeIcon" Width="14" Height="9" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" /></Button>
+                      <Button Grid.Column="2" x:Name="ExpandAllButton" Classes="icon" IsVisible="{Binding HasJsonTree}" Command="{Binding ExpandAllCommand}" ToolTip.Tip="Expand all" AutomationProperties.Name="Expand all"><Path Data="{StaticResource ExpandIcon}" Classes="strokeIcon" Width="13" Height="13" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" /></Button>
+                      <Button Grid.Column="3" x:Name="CollapseAllButton" Classes="icon" IsVisible="{Binding HasJsonTree}" Command="{Binding CollapseAllCommand}" ToolTip.Tip="Collapse all" AutomationProperties.Name="Collapse all"><Path Data="{StaticResource CollapseIcon}" Classes="strokeIcon" Width="13" Height="13" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" /></Button>
+                      <Button Grid.Column="4" x:Name="ResponseCsvButton" Classes="icon" Command="{Binding DownloadResponseCsvCommand}" IsVisible="{Binding CanDownloadResponseCsv}"
+                              ToolTip.Tip="Download as CSV: choose a list and see a preview, then save a file that opens in Excel"><Path Classes="csv" /></Button>
+                      <Button Grid.Column="5" x:Name="SaveResponseBodyButton" Classes="icon" Command="{Binding SaveResponseBodyCommand}" IsVisible="{Binding CanSaveResponseBody}" ToolTip.Tip="Save the full response body to a file"><Path Classes="save" /></Button>
+                      <Button Grid.Column="6" Classes="icon" Command="{Binding CopyResponseBodyCommand}" ToolTip.Tip="Copy response body (large bodies are saved to a file instead)"><Path Classes="copy" /></Button>
+                      <Button Grid.Column="7" x:Name="ResponseFullButton" Classes="icon" ToolTip.Tip="Full size" AutomationProperties.Name="Show the response in full size"><Path Classes="strokeIcon full" /></Button>
+                    </Grid>
+                    <Border Grid.Row="4" x:Name="ResponsePane" Classes="pane">
+                      <Panel>
+                        <TextBox Classes="mono" Text="{Binding ResponseBodyText, Mode=OneWay}" IsVisible="{Binding ResponseIsText}" />
+                        <TreeView x:Name="ResponseTreeView" ItemsSource="{Binding ResponseTree}" IsVisible="{Binding ResponseIsJson}" Classes="json" />
+                        <Image Source="{Binding ResponseImage}" IsVisible="{Binding HasResponseImage}" Stretch="Uniform" StretchDirection="DownOnly" Margin="10" />
+                      </Panel>
+                    </Border>
+                  </Grid>
+                  </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Headers">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="3*" MinHeight="60" /><RowDefinition Height="Auto" /><RowDefinition Height="2*" MinHeight="60" /></Grid.RowDefinitions>
+                    <GridSplitter Grid.Row="2" Classes="rows" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" VerticalAlignment="Top" ToolTip.Tip="Drag up or down to give one box more room; double-click to go back" AutomationProperties.Name="Divider between the two boxes" />
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="2,0,0,4">
+                      <TextBlock Text="Request headers" Classes="sectionLabel" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Classes="icon" Command="{Binding CopyRequestHeadersCommand}" ToolTip.Tip="Copy request headers"><Path Classes="copy" /></Button>
+                    </Grid>
+                    <Border Grid.Row="1" Classes="pane" Padding="10,6" MinHeight="60">
+                      <ScrollViewer>
+                        <StackPanel>
+                          <ItemsControl ItemsSource="{Binding RequestHeaders}" ItemTemplate="{StaticResource NameValueRow}" />
+                          <Expander Header="Token (JWT) decoded" IsVisible="{Binding HasJwt}" Margin="0,8,0,0" HorizontalAlignment="Stretch" IsExpanded="True">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <SelectableTextBlock Text="{Binding JwtText}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap" />
+                              <Button Grid.Column="1" Classes="icon" VerticalAlignment="Top" Command="{Binding CopyJwtCommand}" ToolTip.Tip="Copy token details"><Path Classes="copy" /></Button>
+                            </Grid>
+                          </Expander>
+                        </StackPanel>
+                      </ScrollViewer>
+                    </Border>
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="2,10,0,4">
+                      <TextBlock Text="Response headers" Classes="sectionLabel" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Classes="icon" Command="{Binding CopyResponseHeadersCommand}" ToolTip.Tip="Copy response headers"><Path Classes="copy" /></Button>
+                    </Grid>
+                    <Border Grid.Row="3" Classes="pane" Padding="10,6" MinHeight="60">
+                      <ScrollViewer><ItemsControl ItemsSource="{Binding ResponseHeaders}" ItemTemplate="{StaticResource NameValueRow}" /></ScrollViewer>
+                    </Border>
+                  </Grid>
+                </TabItem>
+                <TabItem Header="Params">
+                  <Border Classes="pane" Padding="12,8">
+                    <ScrollViewer>
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="This request has no query string or form fields." Classes="muted" TextWrapping="Wrap" IsVisible="{Binding NoParams}" />
+                        <TextBlock Text="Query string" Classes="sectionLabel" IsVisible="{Binding HasQuery}" />
+                        <ItemsControl ItemsSource="{Binding QueryParams}" ItemTemplate="{StaticResource NameValueRow}" IsVisible="{Binding HasQuery}" />
+                        <TextBlock Text="Form fields (decoded)" Classes="sectionLabel" Margin="0,8,0,0" IsVisible="{Binding HasForm}" />
+                        <ItemsControl ItemsSource="{Binding FormFields}" ItemTemplate="{StaticResource NameValueRow}" IsVisible="{Binding HasForm}" />
+                      </StackPanel>
+                    </ScrollViewer>
+                  </Border>
+                </TabItem>
+                <TabItem Header="Cookies">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" MinHeight="60" /><RowDefinition Height="Auto" /><RowDefinition Height="*" MinHeight="60" /></Grid.RowDefinitions>
+                    <GridSplitter Grid.Row="2" Classes="rows" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" VerticalAlignment="Top" ToolTip.Tip="Drag up or down to give one box more room; double-click to go back" AutomationProperties.Name="Divider between the two boxes" />
+                    <TextBlock Grid.Row="0" Text="Sent by the app" Classes="sectionLabel" Margin="2,0,0,6" />
+                    <Border Grid.Row="1" Classes="pane" Padding="10,6" MinHeight="60">
+                      <ScrollViewer><ItemsControl ItemsSource="{Binding RequestCookies}" ItemTemplate="{StaticResource NameValueRow}" /></ScrollViewer>
+                    </Border>
+                    <TextBlock Grid.Row="2" Text="Set by the server" Classes="sectionLabel" Margin="2,12,0,6" />
+                    <Border Grid.Row="3" Classes="pane" Padding="10,6" MinHeight="60">
+                      <ScrollViewer><ItemsControl ItemsSource="{Binding ResponseCookies}" ItemTemplate="{StaticResource NameValueRow}" /></ScrollViewer>
+                    </Border>
+                  </Grid>
+                </TabItem>
+                <TabItem Header="Timing">
+                  <Border Classes="pane" Padding="12,8">
+                    <ScrollViewer><ItemsControl ItemsSource="{Binding TimingRows}" ItemTemplate="{StaticResource NameValueRow}" /></ScrollViewer>
+                  </Border>
+                </TabItem>
+                <TabItem Header="Raw">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" MinHeight="60" /><RowDefinition Height="Auto" /><RowDefinition Height="*" MinHeight="60" /></Grid.RowDefinitions>
+                    <GridSplitter Grid.Row="2" Classes="rows" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" VerticalAlignment="Top" ToolTip.Tip="Drag up or down to give one box more room; double-click to go back" AutomationProperties.Name="Divider between the two boxes" />
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="2,0,0,4">
+                      <TextBlock Text="Request" Classes="sectionLabel" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Classes="icon" Command="{Binding CopyRequestCommand}" ToolTip.Tip="Copy request"><Path Classes="copy" /></Button>
+                    </Grid>
+                    <Border Grid.Row="1" Classes="pane" MinHeight="60"><TextBox Classes="mono" Text="{Binding RequestText, Mode=OneWay}" /></Border>
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="2,10,0,4">
+                      <TextBlock Text="Response" Classes="sectionLabel" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Classes="icon" Command="{Binding CopyResponseCommand}" ToolTip.Tip="Copy response"><Path Classes="copy" /></Button>
+                    </Grid>
+                    <Border Grid.Row="3" Classes="pane" MinHeight="60"><TextBox Classes="mono" Text="{Binding ResponseText, Mode=OneWay}" /></Border>
+                  </Grid>
+                </TabItem>
+                <TabItem Header="Hex">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" MinHeight="60" /><RowDefinition Height="Auto" /><RowDefinition Height="*" MinHeight="60" /></Grid.RowDefinitions>
+                    <GridSplitter Grid.Row="2" Classes="rows" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" VerticalAlignment="Top" ToolTip.Tip="Drag up or down to give one box more room; double-click to go back" AutomationProperties.Name="Divider between the two boxes" />
+                    <TextBlock Grid.Row="0" Text="Request body" Classes="sectionLabel" Margin="2,0,0,6" />
+                    <Border Grid.Row="1" Classes="pane" MinHeight="60"><TextBox Classes="mono" TextWrapping="NoWrap" Text="{Binding RequestHexText, Mode=OneWay}" /></Border>
+                    <TextBlock Grid.Row="2" Text="Response body" Classes="sectionLabel" Margin="2,12,0,6" />
+                    <Border Grid.Row="3" Classes="pane" MinHeight="60"><TextBox Classes="mono" TextWrapping="NoWrap" Text="{Binding ResponseHexText, Mode=OneWay}" /></Border>
+                  </Grid>
+                </TabItem>
+              </TabControl>
+              </Panel>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </DockPanel>
+
+      <!-- ===== Collections (Runner/CollectionsPage.axaml) ===== -->
+      <DockPanel x:Name="CollectionsPage" Margin="16,12,16,12" IsVisible="{Binding IsCollectionsPage}">
+        <runner:CollectionsPage x:Name="CollectionsView" DataContext="{Binding Runner.Collections}" />
+      </DockPanel>
+
+      <!-- ===== Runner (Runner/RunnerPage.axaml) ===== -->
+      <DockPanel x:Name="RunnerPage" Margin="16,12,16,12" IsVisible="{Binding IsRunnerPage}">
+        <runner:RunnerPage x:Name="RunnerView" DataContext="{Binding Runner.Run}" />
+      </DockPanel>
+
+      <!-- ===== Run history (Runner/HistoryPage.axaml) ===== -->
+      <DockPanel x:Name="RunHistoryPage" Margin="16,12,16,12" IsVisible="{Binding IsRunHistoryPage}">
+        <runner:HistoryPage x:Name="HistoryView" DataContext="{Binding Runner.History}" />
+      </DockPanel>
+    </Panel>
+    </DockPanel>
+  </Grid>
+
+  <!-- message: a small pop-up at the top right that hides itself. It starts under the row with Record, Stop and Continue, so it never covers those, and the page does not move -->
+  <Border x:Name="Notice" Classes="notice" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,92,16,0"
+          MaxWidth="380" IsVisible="{Binding HasNotice}">
+    <Grid ColumnDefinitions="Auto,*,Auto">
       <Border Grid.Column="0" Classes="noticeBar" Classes.info="{Binding NoticeIsInfo}" Classes.warning="{Binding NoticeIsWarning}"
-              Classes.error="{Binding NoticeIsError}" CornerRadius="10,0,0,10" />
-      <Border Grid.Column="1" Classes="noticeBar" Classes.info="{Binding NoticeIsInfo}" Classes.warning="{Binding NoticeIsWarning}"
-              Classes.error="{Binding NoticeIsError}" Width="20" Height="20" CornerRadius="10" Margin="12,12,10,12" VerticalAlignment="Top">
-        <TextBlock Text="{Binding NoticeGlyph}" Foreground="{DynamicResource TsNoticeGlyph}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              Classes.error="{Binding NoticeIsError}" Width="16" Height="16" CornerRadius="8" Margin="10,9,8,8" VerticalAlignment="Top">
+        <TextBlock Text="{Binding NoticeGlyph}" Foreground="{DynamicResource TsNoticeGlyph}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Border>
-      <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,12" Spacing="8">
-        <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" FontSize="13" />
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,8" Spacing="8">
+        <TextBlock x:Name="NoticeMessage" Text="{Binding NoticeText}" TextWrapping="Wrap" FontSize="12.5" />
         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasNoticeFile}">
           <Button x:Name="NoticeOpenButton" Classes="noticeaction" Content="Open" Command="{Binding OpenNoticeFileCommand}" />
           <Button x:Name="NoticeRevealButton" Classes="noticeaction" Content="{Binding RevealLabel}" Command="{Binding RevealNoticeFileCommand}" />
         </StackPanel>
       </StackPanel>
-      <Button Grid.Column="3" Classes="icon" Content="✕" Command="{Binding DismissNoticeCommand}" ToolTip.Tip="Dismiss"
-              VerticalAlignment="Top" Margin="6,8,8,0" />
+      <Button Grid.Column="2" Classes="icon" Command="{Binding DismissNoticeCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss"
+              VerticalAlignment="Top" Margin="6,5,5,0">
+        <Path Data="M6,6 L18,18 M18,6 L6,18" Stroke="{DynamicResource Muted}" StrokeThickness="2" StrokeLineCap="Round" Width="10" Height="10" Stretch="Uniform" />
+      </Button>
     </Grid>
   </Border>
   </Panel>
 
   <Window.Styles>
-    <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle"><Setter Property="Fill" Value="{DynamicResource TsChipOn}" /><Setter Property="Opacity" Value="1" /></Style>
-    <Style Selector="DataGridRow:selected:pointerover /template/ Rectangle#BackgroundRectangle"><Setter Property="Fill" Value="{DynamicResource TsChipOn}" /><Setter Property="Opacity" Value="1" /></Style>
+    <!-- inspector tabs: compact, so the seven tabs fit the narrower side panel -->
+    <Style Selector="TabControl.sheet TabItem"><Setter Property="Padding" Value="8,0" /><Setter Property="MinWidth" Value="0" /><Setter Property="Margin" Value="0,0,1,0" /></Style>
     <Style Selector="TreeView.json"><Setter Property="Padding" Value="4" /><Setter Property="Background" Value="Transparent" /></Style>
     <!-- The tree has its own right-click menu (Download this list as CSV, Copy value); the text's built-in Copy menu would hide it. -->
     <Style Selector="TreeView.json SelectableTextBlock"><Setter Property="ContextFlyout" Value="{x:Null}" /></Style>
@@ -424,9 +644,9 @@
     <TreeDataTemplate DataType="vm:JsonNodeVm" ItemsSource="{Binding Children}">
       <Panel>
         <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsValue}" Background="Transparent">
-          <SelectableTextBlock Text="{Binding Name}" Foreground="{DynamicResource TsKey}" FontFamily="Menlo,Consolas,monospace" FontSize="12" />
-          <TextBlock Text=":" Classes="muted" FontSize="12" />
-          <SelectableTextBlock Text="{Binding Value}" Classes="jv" Classes.str="{Binding IsString}" Classes.num="{Binding IsNumber}" Classes.bool="{Binding IsBool}" FontFamily="Menlo,Consolas,monospace" FontSize="12" />
+          <SelectableTextBlock Text="{Binding Name}" Foreground="{DynamicResource TsKey}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+          <TextBlock Text=":" Classes="muted mono" Margin="-4,0,2,0" />
+          <SelectableTextBlock Text="{Binding Value}" Classes="jv" Classes.str="{Binding IsString}" Classes.num="{Binding IsNumber}" Classes.bool="{Binding IsBool}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
         </StackPanel>
         <Button Classes="more" Content="{Binding Name}" Command="{Binding ShowMoreCommand}" IsVisible="{Binding IsMore}" HorizontalAlignment="Left" />
         <TextBlock Text="…" Classes="muted" FontSize="12" IsVisible="{Binding IsPlaceholder}" />

@@ -5,6 +5,15 @@ namespace TrafficScope.Core;
 
 public static class Formatting
 {
+    /// <summary>
+    /// Parses "Name: value" lines (as typed in the edit and mock windows) into headers. Lines without a colon and lines
+    /// with an empty name are left out; names and values are trimmed.
+    /// </summary>
+    public static List<KeyValuePair<string, string>> ParseHeaders(string text) =>
+        text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Contains(':'))
+            .Select(l => { var i = l.IndexOf(':'); return new KeyValuePair<string, string>(l[..i].Trim(), l[(i + 1)..].Trim()); })
+            .Where(kv => kv.Key.Length > 0).ToList();
+
     public const int MaxDisplayBytes = 512 * 1024;
 
     public static bool IsText(string? contentType, byte[]? body)
@@ -33,7 +42,7 @@ public static class Formatting
             try
             {
                 using var doc = JsonDocument.Parse(body);
-                return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
+                return CoreJson.Indent(doc.RootElement);
             }
             catch { }
         }
@@ -83,20 +92,46 @@ public static class Formatting
     }
 
     /// <summary>A sensible file name for saving a body: the last part of the address plus an extension for its type.</summary>
-    public static string BodyFileName(string url, string? contentType, bool request)
+    static readonly HashSet<string> GenericSegments = new(StringComparer.OrdinalIgnoreCase)
     {
-        var name = "";
-        if (Uri.TryCreate(url, UriKind.Absolute, out var u)) name = System.IO.Path.GetFileName(u.AbsolutePath.TrimEnd('/'));
-        name = new string(name.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.').ToArray());
-        if (name.Length == 0) name = "body";
-        if (name.Length > 60) name = name[..60];
+        "get", "post", "put", "patch", "delete", "list", "search", "find", "query", "index", "api", "rest", "web", "app",
+        "service", "services", "data", "json", "view", "detail", "details", "all", "fetch", "load", "save", "update",
+    };
+
+    /// <summary>
+    /// A readable name for a request, from the end of its address. Generic last parts such as "get" or "list" pull in
+    /// the part before them: ".../item/list/search/get" becomes "item_list_search_get", "/item_master_report.php"
+    /// becomes "item_master_report", "/v2/orders/88" becomes "orders_88".
+    /// </summary>
+    public static string NameStem(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return "body";
+        var parts = u.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => System.IO.Path.GetFileNameWithoutExtension(Uri.UnescapeDataString(p)))
+            .Select(p => new string(p.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').ToArray()))
+            .Where(p => p.Length > 0).ToList();
+        static bool Generic(string p) => GenericSegments.Contains(p) || p.All(char.IsDigit) || (p.Length <= 3 && p[0] is 'v' or 'V' && p[1..].All(char.IsDigit));
+        var take = new List<string>();
+        for (var i = parts.Count - 1; i >= 0 && take.Count < 4; i--)
+        {
+            take.Insert(0, parts[i]);
+            if (!Generic(parts[i])) break;
+        }
+        var stem = string.Join("_", take);
+        if (stem.Length > 60) stem = stem[^60..].TrimStart('_', '-');
+        return stem.Length == 0 ? "body" : stem;
+    }
+
+    /// <summary>"_20261223_172210": added to saved files so a second save never replaces the first.</summary>
+    public static string FileStamp(DateTime at) => at.ToString("_yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+
+    public static string BodyFileName(string url, string? contentType, bool request, DateTime? at = null)
+    {
         var ct = (contentType ?? "").ToLowerInvariant();
         var ext = ct.Contains("json") ? ".json" : ct.Contains("html") ? ".html" : ct.Contains("xml") ? ".xml" : ct.Contains("javascript") ? ".js"
             : ct.Contains("css") ? ".css" : ct.Contains("csv") ? ".csv" : ct.Contains("png") ? ".png" : ct.Contains("jpeg") ? ".jpg" : ct.Contains("gif") ? ".gif"
             : ct.Contains("pdf") ? ".pdf" : ct.Contains("zip") ? ".zip" : ct.StartsWith("text/") || ct.Contains("form-urlencoded") ? ".txt" : ".bin";
-        var stem = System.IO.Path.GetFileNameWithoutExtension(name);
-        if (stem.Length == 0) stem = "body";
-        return stem + (request ? "-request" : "-response") + ext;
+        return NameStem(url) + (request ? "-request" : "-response") + (at is { } t ? FileStamp(t) : "") + ext;
     }
 
     /// <summary>Classic hex view: offset, 16 bytes in hex, then the printable characters.</summary>

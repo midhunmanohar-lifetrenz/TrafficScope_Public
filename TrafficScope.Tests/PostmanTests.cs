@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using TrafficScope.Core;
-using Xunit;
 
 namespace TrafficScope.Tests;
 
@@ -111,7 +110,7 @@ public class PostmanTests
     public async Task ConnectListsUserAndWorkspaces()
     {
         using var fake = new FakePostman();
-        var c = new PostmanClient("PMAK-test", fake.BaseUrl);
+        using var c = new PostmanClient("PMAK-test", fake.BaseUrl);
         Assert.Equal("Demo User", await c.GetUserAsync());
         var ws = await c.GetWorkspacesAsync();
         Assert.Equal(2, ws.Count);
@@ -122,7 +121,7 @@ public class PostmanTests
     public async Task WrongKeyGivesClearMessage()
     {
         using var fake = new FakePostman();
-        var c = new PostmanClient("PMAK-wrong", fake.BaseUrl);
+        using var c = new PostmanClient("PMAK-wrong", fake.BaseUrl);
         var ex = await Assert.ThrowsAsync<PostmanException>(() => c.GetUserAsync());
         Assert.Equal(401, ex.Status);
         Assert.Contains("API key", ex.Message);
@@ -134,7 +133,7 @@ public class PostmanTests
     public async Task SaveCreatesCollectionOnceAndAppendsNewestFirst()
     {
         using var fake = new FakePostman();
-        var c = new PostmanClient("PMAK-test", fake.BaseUrl);
+        using var c = new PostmanClient("PMAK-test", fake.BaseUrl);
         var r1 = await c.SaveRequestAsync("ws2", "TrafficScope", Login(), false);
         Assert.True(r1.Ok, r1.Message);
         var second = Login(); second.Method = "GET"; second.RequestBody = null;
@@ -154,7 +153,7 @@ public class PostmanTests
     public async Task ExistingCollectionInAnotherWorkspaceIsNotReused()
     {
         using var fake = new FakePostman();
-        var c = new PostmanClient("PMAK-test", fake.BaseUrl);
+        using var c = new PostmanClient("PMAK-test", fake.BaseUrl);
         await c.SaveRequestAsync("ws1", "TrafficScope", Login(), false);
         await c.SaveRequestAsync("ws2", "TrafficScope", Login(), false);
         Assert.Equal(2, fake.Collections.Count);

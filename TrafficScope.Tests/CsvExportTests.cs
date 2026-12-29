@@ -1,6 +1,5 @@
 using System.Text;
 using TrafficScope.Core;
-using Xunit;
 
 namespace TrafficScope.Tests;
 
@@ -196,5 +195,38 @@ public class CsvExportTests
         Assert.StartsWith("[", json); Assert.Contains("\"no\": \"B1\"", json); Assert.Contains("\n", json);
         Assert.Null(CsvExport.JsonAt(body, new[] { CsvPathSegment.Prop("nope") }));
         Assert.Null(CsvExport.JsonAt(Encoding.UTF8.GetBytes("not json"), Array.Empty<CsvPathSegment>()));
+    }
+
+    [Theory]
+    [InlineData("https://x.test/shop/web/index.php/stock/master/item/list/search/get", "item_list_search_get")]
+    [InlineData("https://x.test/app/services/item_master_report.php", "item_master_report")]
+    [InlineData("https://x.test/v2/orders/88", "orders_88")]
+    [InlineData("https://x.test/v2/orders/", "orders")]
+    [InlineData("https://x.test/", "body")]
+    [InlineData("https://x.test/api/v1/get", "api_v1_get")]
+    public void FileNamesUseTheMeaningfulEndOfTheAddress(string url, string stem) => Assert.Equal(stem, Formatting.NameStem(url));
+
+    [Fact]
+    public void SavedFileNamesCarryDateAndTime()
+    {
+        var at = new DateTime(2026, 12, 23, 17, 22, 10);
+        var list = CsvExport.FindSources(Encoding.UTF8.GetBytes(Report(2, 1)))[0];
+        Assert.Equal("item_list_search_get-Data_20261223_172210.csv",
+            CsvExport.FileName("https://x.test/shop/web/index.php/stock/master/item/list/search/get", list, false, at));
+        Assert.Equal("orders-response_20261223_172210.json", Formatting.BodyFileName("https://x.test/v2/orders", "application/json", false, at));
+        Assert.NotEqual(CsvExport.FileName("https://x.test/a", list, false, at), CsvExport.FileName("https://x.test/a", list, false, at.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void ClipboardTextMatchesTheFileButWithTabs()
+    {
+        const string json = """{"Data":[{"name":"Strip, 10s","note":"tab\there","f":"=1+1","n":5}]}""";
+        var body = Encoding.UTF8.GetBytes(json);
+        var src = CsvExport.FindSources(body)[0];
+        var (text, r) = CsvExport.ToClipboardText(body, src);
+        Assert.Equal(new CsvResult(1, 4), r);
+        var lines = text.Split('\n');
+        Assert.Equal("name\tnote\tf\tn", lines[0]);
+        Assert.Equal("Strip, 10s\t\"tab\there\"\t'=1+1\t5", lines[1]);   // commas stay as they are; a tab is quoted
     }
 }

@@ -1,0 +1,51 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Styles of the Runner page (preparing a run, the run itself, the sidebar card). Colours come from App.axaml. -->
+  <Style Selector="Border.step"><Setter Property="Width" Value="18" /><Setter Property="Height" Value="18" /><Setter Property="CornerRadius" Value="9" /><Setter Property="Background" Value="{DynamicResource ChipSkippedBg}" /></Style>
+  <Style Selector="Border.step TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Foreground" Value="{DynamicResource ChipSkippedFg}" /></Style>
+  <Style Selector="TextBlock.stepLabel"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{DynamicResource Muted}" /></Style>
+  <Style Selector="TextBlock.stepLabel.now"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource Ink}" /></Style>
+  <Style Selector="Border.step.now"><Setter Property="Background" Value="{DynamicResource AccentFill}" /></Style>
+  <Style Selector="Border.step.now TextBlock"><Setter Property="Foreground" Value="{DynamicResource OnAccent}" /></Style>
+  <Style Selector="Border.step.done"><Setter Property="Background" Value="{DynamicResource ChipSuccessBg}" /></Style>
+  <Style Selector="Border.step.done TextBlock"><Setter Property="Foreground" Value="{DynamicResource ChipSuccessFg}" /></Style>
+
+  <Style Selector="ListBox.plain"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" /></Style>
+  <Style Selector="ListBox.plain ListBoxItem"><Setter Property="Padding" Value="0,3" /><Setter Property="MinHeight" Value="0" /><Setter Property="CornerRadius" Value="0" /></Style>
+  <Style Selector="ListBox.plain ListBoxItem /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="ListBox.pick ListBoxItem"><Setter Property="Padding" Value="8,3" /><Setter Property="CornerRadius" Value="{StaticResource BadgeRadius}" /></Style>
+  <Style Selector="ListBox.pick ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverTint}" /></Style>
+  <Style Selector="ListBox.pick ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Selected}" /></Style>
+  <Style Selector="ComboBox.cell"><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="FontSize" Value="12" /></Style>
+  <Style Selector="ComboBox:disabled /template/ Border#Background"><Setter Property="Background" Value="{DynamicResource SurfaceSunken}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /></Style>
+  <Style Selector="CheckBox.cell"><Setter Property="MinWidth" Value="0" /><Setter Property="Padding" Value="0" /><Setter Property="HorizontalAlignment" Value="Center" /></Style>
+  <Style Selector="TextBlock.noteError"><Setter Property="Foreground" Value="{DynamicResource DangerText}" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+
+  <!-- result of the check: a number per kind; the ones with rows in the list filter it -->
+  <Style Selector="Button.tile"><Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" /><Setter Property="Padding" Value="10,0" /><Setter Property="MinHeight" Value="{StaticResource LargeControlHeight}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Background" Value="{DynamicResource Surface}" /></Style>
+  <Style Selector="Border.tile"><Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" /><Setter Property="Padding" Value="10,0" /><Setter Property="MinHeight" Value="{StaticResource LargeControlHeight}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Background" Value="{DynamicResource Surface}" /></Style>
+  <Style Selector="Border.tile"><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /></Style>
+  <Style Selector="Border.tile StackPanel, Button.tile StackPanel"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Button.tile"><Setter Property="BorderBrush" Value="{DynamicResource ControlLine}" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Left" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+  <Style Selector="Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Raised}" /><Setter Property="BorderBrush" Value="{DynamicResource ControlLine}" /></Style>
+  <Style Selector="Button.tile.on"><Setter Property="Background" Value="{DynamicResource Selected}" /><Setter Property="BorderBrush" Value="{DynamicResource Accent}" /></Style>
+  <Style Selector="Button.tile.on:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Selected}" /><Setter Property="BorderBrush" Value="{DynamicResource Accent}" /></Style>
+  <Style Selector="TextBlock.big"><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="TextBlock.tileLabel"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{DynamicResource InkSoft}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Border.tile.ready TextBlock.big"><Setter Property="Foreground" Value="{DynamicResource ChipSuccessFg}" /></Style>
+  <Style Selector="Button.tile.blocked TextBlock.big"><Setter Property="Foreground" Value="{DynamicResource ChipFailedFg}" /></Style>
+  <Style Selector="Button.tile.duplicate TextBlock.big"><Setter Property="Foreground" Value="{DynamicResource ChipExistsFg}" /></Style>
+  <Style Selector="Button.tile.before TextBlock.big"><Setter Property="Foreground" Value="{DynamicResource ChipSkippedFg}" /></Style>
+
+  <!-- where the data goes; production is impossible to miss -->
+  <Style Selector="Border.target"><Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" /><Setter Property="Padding" Value="10,8" /><Setter Property="Background" Value="{DynamicResource SurfaceSunken}" /></Style>
+  <Style Selector="Border.target.production"><Setter Property="Background" Value="{DynamicResource ChipFailedBg}" /><Setter Property="BorderBrush" Value="{DynamicResource Danger}" /><Setter Property="BorderThickness" Value="1.5" /></Style>
+  <Style Selector="Border.target.production TextBlock"><Setter Property="Foreground" Value="{DynamicResource ChipFailedFg}" /></Style>
+  <Style Selector="Border.card.production"><Setter Property="BorderBrush" Value="{DynamicResource Danger}" /><Setter Property="BorderThickness" Value="1.5" /></Style>
+  <Style Selector="Border.mark"><Setter Property="Background" Value="{DynamicResource Danger}" /><Setter Property="CornerRadius" Value="{StaticResource BadgeRadius}" /><Setter Property="Padding" Value="6,1" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Border.mark TextBlock, Border.target.production Border.mark TextBlock"><Setter Property="Foreground" Value="{DynamicResource OnDanger}" /><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+
+  <Style Selector="ProgressBar.run"><Setter Property="Height" Value="4" /><Setter Property="MinHeight" Value="4" /><Setter Property="CornerRadius" Value="2" /><Setter Property="MinWidth" Value="0" /><Setter Property="Background" Value="{DynamicResource RaisedHover}" /><Setter Property="Foreground" Value="{DynamicResource AccentFill}" /></Style>
+  <Style Selector="Button.runCard"><Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" /><Setter Property="Padding" Value="10,8" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Background" Value="{DynamicResource Canvas}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /></Style>
+  <Style Selector="Button.runCard:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Raised}" /></Style>
+  <Style Selector="Button.runCard.attention"><Setter Property="Background" Value="{DynamicResource ChipUnknownBg}" /></Style>
+</Styles>

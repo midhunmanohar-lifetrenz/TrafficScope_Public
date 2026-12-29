@@ -1,7 +1,6 @@
 using System.Text;
 using TrafficScope.Core;
 using TrafficScope.Setup;
-using Xunit;
 
 namespace TrafficScope.Tests;
 
@@ -9,7 +8,7 @@ sealed class FakeSystem : ISystem
 {
     public readonly List<(string Link, string Target)> Shortcuts = new();
     public readonly Dictionary<string, IDictionary<string, object>> Entries = new();
-    public bool Running;
+    public bool Running { get; set; }
     public void CreateShortcut(string linkPath, string target, string workingDir, string description) { Shortcuts.Add((linkPath, target)); File.WriteAllText(linkPath, target); }
     public void WriteUninstallEntry(string keyName, IDictionary<string, object> values) => Entries[keyName] = values;
     public void DeleteUninstallEntry(string keyName) => Entries.Remove(keyName);
@@ -21,7 +20,7 @@ public class InstallerTests
     static (InstallPaths P, string Setup, string Root) Temp()
     {
         var root = Path.Combine(Path.GetTempPath(), "ts-inst-" + Guid.NewGuid().ToString("N")[..6]);
-        var p = new InstallPaths(Path.Combine(root, "Programs", "TrafficScope"), Path.Combine(root, "Start Menu"), Path.Combine(root, "Desktop"));
+        var p = new InstallPaths(Path.Combine(root, "Programs", "Tapline"), Path.Combine(root, "Start Menu"), Path.Combine(root, "Desktop"));
         Directory.CreateDirectory(p.DesktopDir);
         var setup = Path.Combine(root, "TrafficScope-0.3.0-Setup.exe");
         File.WriteAllText(setup, "setup-binary");
@@ -39,7 +38,7 @@ public class InstallerTests
         Assert.Contains(sys.Shortcuts, s => s.Link == p.StartMenuLink && s.Target == p.AppExe);
         Assert.Contains(sys.Shortcuts, s => s.Link == p.DesktopLink);
         var e = sys.Entries[Installer.UninstallKey];
-        Assert.Equal("TrafficScope", e["DisplayName"]);
+        Assert.Equal("Tapline", e["DisplayName"]);
         Assert.Equal(AppInfo.Version, e["DisplayVersion"]);
         Assert.Equal("Lifetrenz", e["Publisher"]);
         Assert.Equal($"\"{p.Uninstaller}\" /uninstall", e["UninstallString"]);
@@ -87,10 +86,64 @@ public class InstallerTests
     }
 
     [Fact]
+    public void UpgradeFromTrafficScopeNamedInstallReplacesProgramShortcutsAndEntry()
+    {
+        var (p, setup, _) = Temp();
+        var sys = new FakeSystem();
+        Directory.CreateDirectory(p.StartMenuDir);
+        File.WriteAllText(p.LegacyStartMenuLink, "old");
+        File.WriteAllText(p.LegacyDesktopLink, "old");
+        Directory.CreateDirectory(p.LegacyInstallDir);
+        foreach (var f in Installer.LegacyFiles) File.WriteAllText(Path.Combine(p.LegacyInstallDir, f), "old");
+        sys.Entries["TrafficScope"] = new Dictionary<string, object>();
+        Installer.Install(new MemoryStream(Encoding.UTF8.GetBytes("app-v2")), setup, p, sys, desktopShortcut: false);
+        Assert.False(File.Exists(p.LegacyStartMenuLink));
+        Assert.False(File.Exists(p.LegacyDesktopLink));
+        Assert.EndsWith("Tapline.lnk", p.StartMenuLink);
+        Assert.True(File.Exists(p.StartMenuLink));
+        Assert.True(File.Exists(p.DesktopLink));                 // the user had a desktop shortcut: it is kept, under the new name
+        Assert.False(Directory.Exists(p.LegacyInstallDir));
+        Assert.Equal(new[] { "Tapline" }, sys.Entries.Keys);       // one entry in Add/Remove Programs
+        Assert.Equal(new[] { "Tapline.exe", "Uninstall Tapline.exe" }, Directory.GetFiles(p.InstallDir).Select(Path.GetFileName).Order());   // the old program is gone
+        Assert.All(sys.Shortcuts, s => Assert.Equal(p.AppExe, s.Target));
+        Assert.Contains("TrafficScope", Installer.ProcessNames);   // an old copy that is still running is noticed
+        Assert.EndsWith(Path.Combine("Programs", "Tapline"), InstallPaths.ForCurrentUser().InstallDir);
+        Assert.Equal("Tapline", sys.Entries[Installer.UninstallKey]["DisplayName"]);
+    }
+
+    [Fact]
+    public void AFailedUpgradeLeavesTheOldProgramInPlace()
+    {
+        var (p, setup, _) = Temp();
+        Directory.CreateDirectory(p.LegacyInstallDir);
+        foreach (var f in Installer.LegacyFiles) File.WriteAllText(Path.Combine(p.LegacyInstallDir, f), "old");
+        File.Delete(setup);   // the setup file cannot be copied
+        Assert.ThrowsAny<IOException>(() => Installer.Install(new MemoryStream(Encoding.UTF8.GetBytes("app-v2")), setup, p, new FakeSystem(), false));
+        foreach (var f in Installer.LegacyFiles) Assert.True(File.Exists(Path.Combine(p.LegacyInstallDir, f)), f);
+    }
+
+    [Fact]
+    public void TheOldPostmanCollectionNameIsRenamedOnceAndAChosenNameIsKept()
+    {
+        var dir = Directory.CreateTempSubdirectory("ts-rename").FullName;
+        var store = new SettingsStore(dir);
+        Assert.Equal("Tapline", store.Load().PostmanCollection);                               // new user
+        File.WriteAllText(Path.Combine(dir, "settings.json"), """{"PostmanCollection":"TrafficScope","PostmanWorkspaceId":"ws1"}""");
+        var s = store.Load();
+        Assert.Equal(("Tapline", "ws1"), (s.PostmanCollection, s.PostmanWorkspaceId));         // the old default
+        s.PostmanCollection = "TrafficScope";                                                   // typed by the user afterwards
+        store.Save(s);
+        Assert.Equal("TrafficScope", store.Load().PostmanCollection);
+        File.WriteAllText(Path.Combine(dir, "settings.json"), """{"PostmanCollection":"Team API"}""");
+        Assert.Equal("Team API", store.Load().PostmanCollection);
+        Directory.Delete(dir, true);
+    }
+
+    [Fact]
     public void SetupVersionMatchesApp() => Assert.Equal(AppInfo.Version, Installer.Version);
 
     [Fact]
-    public void VersionIsCentral() => Assert.Equal("0.4.2", AppInfo.Version);
+    public void VersionIsCentral() => Assert.Equal("0.6.1", AppInfo.Version);
 }
 
 public class LeftoverProxyTests

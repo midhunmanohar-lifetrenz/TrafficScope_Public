@@ -12,6 +12,8 @@ public sealed class CsvSourceComparer : IEqualityComparer<CsvSource>
     public int GetHashCode(CsvSource s) => s.Path.Count;
 }
 
+public enum CsvAction { None, Download, Copy }
+
 /// <summary>One list the user can download, shown as a card on the left of the Download as CSV window.</summary>
 public partial class CsvListItemVm : ObservableObject
 {
@@ -52,8 +54,9 @@ public partial class CsvExportVm : ObservableObject
     /// <summary>Completes when the preview for the current choice is ready (tests wait on it).</summary>
     public Task PreviewReady { get; private set; } = Task.CompletedTask;
 
-    /// <summary>Set when the user presses Download CSV.</summary>
-    public bool Accepted { get; set; }
+    /// <summary>What the user chose: Download CSV, Copy table, or nothing (Cancel or closing the window).</summary>
+    public CsvAction Choice { get; set; }
+    public bool Accepted => Choice == CsvAction.Download;
 
     public string FileName => Selected == null ? "" : _fileName(Selected.Source);
     public string SizeText => Preview == null ? "" :

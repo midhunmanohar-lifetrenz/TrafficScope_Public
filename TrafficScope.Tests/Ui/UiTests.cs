@@ -5,9 +5,9 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TrafficScope.Core;
 using TrafficScope.ViewModels;
-using Xunit;
 
 [assembly: AvaloniaTestApplication(typeof(TrafficScope.Tests.Ui.TestAppBuilder))]
 
@@ -20,9 +20,32 @@ public class TestAppBuilder
         PostmanStore.Reset();
         RulesVm.CheckPermission = () => false;
         MainViewModel.DetectLeftoverProxy = () => (false, "");
+        // Never touch the real system proxy or show real prompts from tests.
+        MainViewModel.CanRestoreSilently = () => false;
+        MainViewModel.RestoreProxy = () => (false, "not in tests");
+        MainViewModel.ForgetEarlierProxy = () => { };
+        MainViewModel.RestoreProxySilently = () => (false, "not in tests");
+        MainViewModel.ProxyPointsHere = _ => true;
+        MainViewModel.HasEarlierProxy = () => false;
+        MainViewModel.CertIsTrusted = _ => true;
+        MainViewModel.EnableSystemProxy = _ => (false, "not in tests");
+        MainViewModel.IsMac = () => false;
+        MainViewModel.RetryDelay = TimeSpan.FromMilliseconds(5);
+        MainViewModel.WatchInterval = TimeSpan.FromHours(1);
+        MainViewModel.LocalNow = () => new DateTime(2026, 12, 23, 17, 22, 10);
         Environment.SetEnvironmentVariable("TS_DATA_DIR", Path.Combine(Path.GetTempPath(), "ts-ui-" + Guid.NewGuid().ToString("N")[..6]));
+        // Collections: the temp folder above, secrets in memory (never the real Keychain), and a sender that refuses to send.
+        TrafficScope.Runner.RunnerHost.Create = () => new(FavoritesStore.DataDir, new Core.Runner.InMemorySecretStore(), new NoSender());
         return AppBuilder.Configure<TrafficScope.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
     }
+}
+
+/// <summary>Editing, importing and previewing must never send anything.</summary>
+public sealed class NoSender : Core.Runner.IRequestSender
+{
+    public static int Calls;
+    public Task<Core.Runner.SendResult> SendAsync(Core.Runner.PreparedRequest request, Core.Runner.SendOptions options, CancellationToken ct)
+    { Interlocked.Increment(ref Calls); throw new InvalidOperationException("nothing may be sent here"); }
 }
 
 /// <summary>In-memory key so UI tests never touch the real Keychain.</summary>
@@ -48,8 +71,13 @@ public sealed class FakeUi : IUiServices
     public Task SetClipboardAsync(string text) { Clipboard = text; return Task.CompletedTask; }
     public string? LastSaveName;
     public CsvExportVm? LastCsv;
-    public Func<CsvExportVm, bool>? OnCsv;
-    public async Task<bool> ChooseCsvAsync(CsvExportVm model) { LastCsv = model; await model.PreviewReady; return OnCsv?.Invoke(model) ?? true; }
+    public Func<CsvExportVm, CsvAction>? OnCsv;
+    public async Task<bool> ChooseCsvAsync(CsvExportVm model)
+    {
+        LastCsv = model; await model.PreviewReady;
+        model.Choice = OnCsv?.Invoke(model) ?? CsvAction.Download;
+        return model.Choice != CsvAction.None;
+    }
     public Task<string?> PickSaveFileAsync(string suggestedName) { LastSaveName = suggestedName; return Task.FromResult(SavePath); }
     public string? OpenPath;
     public Task<string?> PickOpenFileAsync() => Task.FromResult(OpenPath);
@@ -108,13 +136,33 @@ public class UiTests
         return (w, vm, ui);
     }
 
+    /// <summary>Scrolls a card of the Settings tab into view, so the state a shot is about is in the picture.</summary>
+    static void ShowCard(Window w, string card)
+    {
+        for (var i = 0; i < 2; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+        var c = w.FindControl<Control>(card);
+        Assert.NotNull(c);
+        if (!c!.IsEffectivelyVisible) return;   // e.g. the proxy permission card exists only on a Mac
+        c.BringIntoView();
+        for (var i = 0; i < 2; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+    }
+
     static void Shot(Window w, string name)
     {
+        // Let queued (background-priority) updates and a full layout/render pass run, so the PNG shows the current state
+        // rather than the previous frame.
+        for (var i = 0; i < 3; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
         Dispatcher.UIThread.RunJobs();
         var frame = w.CaptureRenderedFrame();
         Assert.NotNull(frame);
         var dir = Environment.GetEnvironmentVariable("TS_SHOT_DIR");
-        if (!string.IsNullOrEmpty(dir)) frame!.Save(Path.Combine(dir, name + ".png"));
+        if (string.IsNullOrEmpty(dir)) return;
+        Directory.CreateDirectory(dir);
+        frame!.Save(Path.Combine(dir, name + ".png"));
     }
 
     [AvaloniaFact]
@@ -122,6 +170,7 @@ public class UiTests
     {
         var (w, vm, _) = Open();
         vm.SelectedFlow = vm.Flows[0];
+        vm.Settings.Theme = "Light"; vm.ApplyTheme();   // not the theme an earlier test left
         Shot(w, "1-main-light-body");
         vm.Settings.Theme = "Dark"; vm.ApplyTheme();
         Shot(w, "2-main-dark-body");
@@ -302,7 +351,7 @@ public class UiTests
             Assert.False(rvm.IsPostmanConnected);
             Assert.Contains("API key", rvm.PostmanStatus);
             Assert.Null(PostmanStore.Key);              // bad key is not stored
-            Shot(rw, "10-postman-not-connected");
+            ShowCard(rw, "PostmanCard"); Shot(rw, "10-postman-not-connected");
             rvm.PostmanKeyInput = "PMAK-test";
             await rvm.ConnectPostmanCommand.ExecuteAsync(null);
             Assert.True(rvm.IsPostmanConnected);
@@ -311,7 +360,7 @@ public class UiTests
             Assert.Equal("My Workspace", rvm.SelectedWorkspace!.Name);   // personal by default
             rvm.SelectedWorkspace = rvm.Workspaces.First(w => w.Name == "QA Team");
             rvm.PostmanCollection = "LTZ debugging";
-            Shot(rw, "11-postman-connected");
+            ShowCard(rw, "PostmanCard"); Shot(rw, "11-postman-connected");
             rw.Close();
             Assert.Equal("ws2", s.PostmanWorkspaceId);
             Assert.Equal("LTZ debugging", s.PostmanCollection);
@@ -363,10 +412,10 @@ public class UiTests
             Assert.Equal(OperatingSystem.IsMacOS(), rvm.IsMac);
             Assert.False(rvm.PermissionInstalled);
             Assert.StartsWith("Off", rvm.PermissionStatus);
-            var rw = new RulesWindow(rvm); rw.Show(); Shot(rw, "12-proxy-permission-off");
+            var rw = new RulesWindow(rvm); rw.Show(); ShowCard(rw, "PermissionCard"); Shot(rw, "12-proxy-permission-off");
             await rvm.InstallProxyPermissionCommand.ExecuteAsync(null);
             Assert.Equal(OperatingSystem.IsMacOS(), rvm.PermissionInstalled);
-            Shot(rw, "13-proxy-permission-on");
+            ShowCard(rw, "PermissionCard"); Shot(rw, "13-proxy-permission-on");
             await rvm.RemoveProxyPermissionCommand.ExecuteAsync(null);
             Assert.False(rvm.PermissionInstalled);
             RulesVm.InstallPermission = () => (false, "Cancelled.");
@@ -401,7 +450,7 @@ public class UiTests
             Assert.Contains("connect directly", vm.Status);
             w.Close();
         }
-        finally { MainViewModel.DetectLeftoverProxy = () => (false, ""); MainViewModel.RestoreProxy = SystemProxy.Disable; }
+        finally { MainViewModel.DetectLeftoverProxy = () => (false, ""); MainViewModel.RestoreProxy = () => (false, "not in tests"); }
     }
 
     [AvaloniaFact]
@@ -454,7 +503,7 @@ public class UiTests
 
     [Theory]
     [InlineData("Could not set the system proxy. denied", NoticeKind.Error)]
-    [InlineData("Not started: the TrafficScope certificate is not trusted yet", NoticeKind.Error)]
+    [InlineData("Not started: the Tapline certificate is not trusted yet", NoticeKind.Error)]
     [InlineData("Select at least one app on the left first.", NoticeKind.Warning)]
     [InlineData("Starting proxy…", NoticeKind.Info)]
     [InlineData("Stopped. System proxy restored.", NoticeKind.Success)]
@@ -482,6 +531,7 @@ public class UiTests
     public void ToolbarHasIconButtonsAndCertificateState()
     {
         var (w, vm, _) = Open();
+        vm.Settings.Theme = "Light"; vm.ApplyTheme();   // not the theme an earlier test left
         foreach (var n in new[] { "MocksButton", "BreakpointsButton", "SettingsButton", "ResetButton", "CertButton" })
             Assert.True(w.FindControl<Button>(n)!.IsVisible, n);
         vm.CertTrusted = false;
@@ -522,7 +572,7 @@ public class UiTests
 
         ui.ConfirmAnswer = true;
         await vm.ResetAllCommand.ExecuteAsync(null);
-        Assert.Equal("Reset TrafficScope?", ui.ConfirmTitle);
+        Assert.Equal("Reset Tapline?", ui.ConfirmTitle);
         Assert.Empty(vm.Flows);
         Assert.Empty(vm.Settings.Mocks); Assert.Empty(vm.Settings.Breakpoints); Assert.Empty(vm.Settings.DecryptOnlyHosts);
         Assert.Equal(0, vm.Settings.DelayMs); Assert.Equal("System", vm.Settings.Theme); Assert.Equal("", vm.Settings.PostmanWorkspaceId);
@@ -558,7 +608,7 @@ public class UiTests
             Assert.Contains("connect directly", vm.Status);
             w.Close();
         }
-        finally { MainViewModel.RestoreProxy = SystemProxy.Disable; }
+        finally { MainViewModel.RestoreProxy = () => (false, "not in tests"); }
     }
 
     [AvaloniaFact]
@@ -608,7 +658,7 @@ public class UiTests
             Assert.Equal("Certificate removed.", rvm.CertificateStatus);
             Assert.False(rvm.CertificateBusy);
             var win = new RulesWindow(rvm); win.Show(); Dispatcher.UIThread.RunJobs();
-            Shot(win, "25-settings-certificate");
+            ShowCard(win, "CertificateCard"); Shot(win, "25-settings-certificate");
             win.Close();
         }
         finally { RulesVm.RemoveCertificate = keep; }
@@ -627,7 +677,7 @@ public class UiTests
             await vm.StopAsync();
             Assert.True(vm.NoticeIsSuccess);
         }
-        finally { MainViewModel.RestoreProxy = SystemProxy.Disable; }
+        finally { MainViewModel.RestoreProxy = () => (false, "not in tests"); }
     }
 
     [AvaloniaFact]
@@ -778,9 +828,16 @@ public class UiTests
 
         sw.Restart();
         vm.ExpandAllCommand.Execute(null);                                      // must not try to open 70,000 rows
+        Assert.StartsWith("Opened the first 1,000 rows", vm.Toast);             // read now: it clears itself after 2.5 s, and the layout below can take longer on a busy machine
         Dispatcher.UIThread.RunJobs();
         Console.WriteLine($"expand all: {sw.ElapsedMilliseconds} ms");
-        Assert.True(sw.ElapsedMilliseconds < 3000, $"expand all took {sw.ElapsedMilliseconds} ms");
+        // What keeps the window responsive is the row budget, so that is what is checked: a wall-clock limit failed
+        // on a busy machine. The time limit left is only a guard against a hang.
+        static int Shown(IEnumerable<JsonNodeVm> nodes) => nodes.Sum(n => 1 + (n.IsExpanded ? Shown(n.Children) : 0));
+        var shown = Shown(vm.ResponseTree);
+        Assert.True(shown <= MainViewModel.ExpandAllBudget + 2 * (JsonNodeVm.PageSize + 1) + 100, $"expand all showed {shown} rows");
+        Assert.True(shown > MainViewModel.ExpandAllBudget / 2, $"expand all showed only {shown} rows");
+        Assert.True(sw.ElapsedMilliseconds < 30_000, $"expand all took {sw.ElapsedMilliseconds} ms");
         vm.CollapseAllCommand.Execute(null);
 
         Assert.True(vm.ResponseText.Length < Formatting.PreviewChars + 2000);   // text views are previews
@@ -837,6 +894,8 @@ public class UiTests
         MainViewModel.Now = () => clock;
         var restored = 0;
         MainViewModel.RestoreProxy = () => { restored++; return (true, "Done."); };
+        MainViewModel.CanRestoreSilently = () => true;                              // the no-password permission is set up
+        MainViewModel.RestoreProxySilently = () => { restored++; return (true, "Done."); };
         try
         {
             var (w, vm, _) = Open();
@@ -872,7 +931,11 @@ public class UiTests
             vm.AutoStop = false;
             w.Close();
         }
-        finally { MainViewModel.Now = () => DateTime.Now; MainViewModel.RestoreProxy = SystemProxy.Disable; }
+        finally
+        {
+            MainViewModel.Now = () => DateTime.UtcNow; MainViewModel.RestoreProxy = () => (false, "not in tests");
+            MainViewModel.CanRestoreSilently = () => false; MainViewModel.RestoreProxySilently = () => (false, "not in tests");
+        }
     }
 
 
@@ -883,6 +946,64 @@ public class UiTests
         var p = c.TranslatePoint(new Point(c.Bounds.Width / 2, c.Bounds.Height / 2), top)!.Value;
         top.MouseDown(p, Avalonia.Input.MouseButton.Left);
         top.MouseUp(p, Avalonia.Input.MouseButton.Left);
+    }
+
+    [AvaloniaFact]
+    public void SidebarNavSwitchesPagesAndCaptureStillWorks()
+    {
+        var (w, vm, ui) = Open();
+        Control Page(string n) => w.FindControl<Control>(n)!;
+        void Only(string shown)
+        {
+            Dispatcher.UIThread.RunJobs();
+            foreach (var n in new[] { "CapturePage", "CollectionsPage", "RunnerPage", "RunHistoryPage" })
+                Assert.Equal(n == shown, Page(n).IsEffectivelyVisible);
+        }
+        Assert.Equal(ShellPage.Capture, vm.Page);                                    // Capture is the default page
+        Only("CapturePage");
+        Assert.Contains("active", w.FindControl<Button>("NavCapture")!.Classes);
+
+        foreach (var (nav, page, shot) in new[] { ("NavCollections", "CollectionsPage", "31-nav-collections"), ("NavRunner", "RunnerPage", "32-nav-runner"), ("NavRunHistory", "RunHistoryPage", "33-nav-history") })
+        {
+            RealClick(w.FindControl<Button>(nav)!);
+            Only(page);
+            Assert.Contains("active", w.FindControl<Button>(nav)!.Classes);
+            Assert.DoesNotContain("active", w.FindControl<Button>("NavCapture")!.Classes);
+            Assert.False(w.FindControl<Control>("AppsPanel")!.IsEffectivelyVisible);   // the app picker belongs to Capture
+            Shot(w, shot);
+        }
+        vm.Settings.Theme = "Dark"; vm.ApplyTheme();
+        Shot(w, "34-nav-history-dark");
+        vm.Settings.Theme = "Light"; vm.ApplyTheme();
+
+        // Rules and maps / Settings open the existing tools window and do not change the page
+        RealClick(w.FindControl<Button>("NavRules")!);
+        RealClick(w.FindControl<Button>("SettingsButton")!);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, ui.RulesOpened);
+        Only("RunHistoryPage");
+
+        // back to Capture: the list, the inspector and its real buttons still work
+        RealClick(w.FindControl<Button>("NavCapture")!);
+        Only("CapturePage");
+        Assert.True(w.FindControl<Control>("AppsPanel")!.IsEffectivelyVisible);
+        vm.SelectedFlow = vm.Flows[1];
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(4, vm.Flows.Count);                                             // the tunnel row is hidden by default
+        var add = w.FindControl<Button>("AddToCollectionButton")!;
+        for (var i = 0; i < 200 && !add.IsEffectivelyEnabled; i++) { Thread.Sleep(10); Dispatcher.UIThread.RunJobs(); }   // checked in the background
+        Assert.True(add.IsEffectivelyEnabled);
+        Assert.StartsWith("Save this request to a collection", (string)ToolTip.GetTip(add)!);
+        var rec = w.FindControl<Button>("RecordButton")!;                            // not clicked: it would switch the real system proxy on
+        Assert.True(rec.IsEffectivelyVisible && rec.IsEnabled);
+        Assert.True(w.FindControl<DataGrid>("FlowGrid")!.IsEffectivelyVisible);
+        Assert.Contains(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w.FindControl<Border>("InspectorCard")!).OfType<TextBlock>(),
+            t => t.Text == "/v2/patients?page=1&size=20" && t.IsEffectivelyVisible);  // the inspector header follows the selection
+        vm.FilterText = "orders";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(vm.Flows);
+        Shot(w, "35-capture-after-nav");
+        w.Close();
     }
 
     static async Task Settle(int rounds = 20) { for (var i = 0; i < rounds; i++) { await Task.Delay(25); Dispatcher.UIThread.RunJobs(); } }
@@ -906,7 +1027,7 @@ public class UiTests
 
         var m = ui.LastCsv;
         Assert.NotNull(m);
-        Assert.Equal("item_master_report.php · response body", m!.Subtitle);
+        Assert.Equal("prod.example-clinic.test · …/services/item_master_report.php · response body", m!.Subtitle);
         Assert.Equal(new[] { "body.Data" }, m.Lists.Select(l => l.Label));     // one list: just the preview, no choice to make
         Assert.False(m.ShowLists);
         Assert.Equal("body.Data", m.Selected!.Label);
@@ -916,9 +1037,9 @@ public class UiTests
         Assert.Equal("value 0-0", m.Preview.Rows[0][0]);
         Assert.Equal("1,000 rows × 72 columns", m.SizeText);
         Assert.Equal("Showing the first 6 of 1,000 rows. The file has all of them.", m.MoreRowsText);
-        Assert.Equal("item_master_report-Data.csv", m.FileName);
+        Assert.Equal("item_master_report-Data_20261223_172210.csv", m.FileName);
 
-        Assert.Equal("item_master_report-Data.csv", ui.LastSaveName);
+        Assert.Equal("item_master_report-Data_20261223_172210.csv", ui.LastSaveName);       // date and time: a second save never replaces the first
         Assert.Equal(1001, CsvExportTests.ReadCsv(File.ReadAllBytes(path)).Count);
         Assert.Equal("Saved 1,000 rows and 72 columns to " + Path.GetFileName(path) + ".", vm.Status);
         Assert.False(File.Exists(path + ".part"));
@@ -940,7 +1061,7 @@ public class UiTests
         Shot(w, "31-csv-saved-notice");
 
         // Cancel in the window: no save dialog, no file
-        ui.LastSaveName = null; ui.OnCsv = _ => false;
+        ui.LastSaveName = null; ui.OnCsv = _ => CsvAction.None;
         await vm.DownloadResponseCsvCommand.ExecuteAsync(null);
         Assert.Null(ui.LastSaveName);
         ui.OnCsv = null;
@@ -1013,7 +1134,7 @@ public class UiTests
         await batches.DownloadCsvCommand.ExecuteAsync(null);
         Assert.Equal("body.Data[0].batches", ui.LastCsv!.Selected!.Label);         // the list you right-clicked is chosen
         Assert.Equal(new[] { "body.Data[0].batches", "body.Data" }, ui.LastCsv.Lists.Select(l => l.Label));
-        Assert.Equal("item_master_report-batches.csv", ui.LastSaveName);
+        Assert.Equal("item_master_report-batches_20261223_172210.csv", ui.LastSaveName);
         Assert.Equal(3, CsvExportTests.ReadCsv(File.ReadAllBytes(path)).Count);
 
         await data.Children[0].Children[0].CopyValueCommand.ExecuteAsync(null);
@@ -1092,6 +1213,8 @@ public class UiTests
         var restored = 0;
         var gate = new TaskCompletionSource();
         MainViewModel.RestoreProxy = () => { restored++; gate.Task.Wait(2000); return (true, "Done."); };
+        MainViewModel.CanRestoreSilently = () => true;
+        MainViewModel.RestoreProxySilently = MainViewModel.RestoreProxy;
         try
         {
             var (_, vm, _) = Open(false);
@@ -1116,6 +1239,708 @@ public class UiTests
             Assert.Equal(1, restored);                                                  // the proxy was restored once, not twice
             vm.AutoStop = false;
         }
-        finally { MainViewModel.Now = () => DateTime.UtcNow; MainViewModel.RestoreProxy = SystemProxy.Disable; }
+        finally
+        {
+            MainViewModel.Now = () => DateTime.UtcNow; MainViewModel.RestoreProxy = () => (false, "not in tests");
+            MainViewModel.CanRestoreSilently = () => false; MainViewModel.RestoreProxySilently = () => (false, "not in tests");
+        }
+    }
+
+    // ---------- the proxy must end up off ----------
+    sealed class ProxyFake
+    {
+        public int Prompted, Silent, Forgot; public bool On = true;
+        public Func<int, (bool, string)> PromptResult = _ => (true, "Done.");
+        public Func<int, (bool, string)> SilentResult = _ => (true, "Done.");
+        public ProxyFake(bool silentAllowed)
+        {
+            MainViewModel.CanRestoreSilently = () => silentAllowed;
+            MainViewModel.RestoreProxy = () => { var r = PromptResult(++Prompted); if (r.Item1) On = false; return r; };
+            MainViewModel.RestoreProxySilently = () => { var r = SilentResult(++Silent); if (r.Item1) On = false; return r; };
+            MainViewModel.ProxyPointsHere = _ => On;
+            MainViewModel.ForgetEarlierProxy = () => Forgot++;
+        }
+        public static void Reset()
+        {
+            MainViewModel.CanRestoreSilently = () => false; MainViewModel.RestoreProxy = () => (false, "not in tests");
+            MainViewModel.RestoreProxySilently = () => (false, "not in tests"); MainViewModel.ProxyPointsHere = _ => true;
+            MainViewModel.HasEarlierProxy = () => false; MainViewModel.ForgetEarlierProxy = () => { };
+            MainViewModel.Now = () => DateTime.UtcNow; MainViewModel.WatchInterval = TimeSpan.FromHours(1); MainViewModel.IsMac = () => false;
+        }
+    }
+
+    static async Task IdleStop(MainViewModel vm, Action<TimeSpan> advance)
+    {
+        vm.IsCapturing = true;
+        vm.AutoStop = true;
+        advance(TimeSpan.FromMinutes(16));
+        vm.ClearCommand.Execute(null);                                                  // a tick: auto-stop fires
+        for (var i = 0; i < 40 && vm.IsCapturing; i++) { await Task.Delay(25); Dispatcher.UIThread.RunJobs(); }
+        await Settle(4);
+    }
+
+    [AvaloniaFact]
+    public async Task AutoStopWithoutPermissionNeverPromptsWhileAwayAndAsksWhenBack()
+    {
+        var clock = new DateTime(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc);
+        MainViewModel.Now = () => clock;
+        var fake = new ProxyFake(silentAllowed: false);
+        try
+        {
+            var (w, vm, _) = Open();
+            await IdleStop(vm, d => clock += d);
+            Assert.False(vm.IsCapturing);
+            Assert.Equal(0, fake.Prompted);                                            // no password prompt with nobody there
+            Assert.True(vm.ProxyStillOn);
+            Assert.Contains("while you were away", vm.LeftoverDetail);
+            Shot(w, "34-auto-stopped-away");
+
+            vm.UserIsBack(activated: false);                                            // the first click after coming back
+            await Settle(6);
+            Assert.Equal(1, fake.Prompted);
+            Assert.False(vm.ProxyStillOn);
+            Assert.False(vm.HasLeftoverProxy);
+            Assert.Contains("connect directly", vm.Status);
+            vm.AutoStop = false;
+            w.Close();
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task WithPermissionTheProxyIsSwitchedOffSilentlyWithRetries()
+    {
+        var clock = new DateTime(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc);
+        MainViewModel.Now = () => clock;
+        var fake = new ProxyFake(silentAllowed: true) { SilentResult = n => n < 3 ? (false, "networksetup busy") : (true, "Done.") };
+        try
+        {
+            var (_, vm, _) = Open(false);
+            await IdleStop(vm, d => clock += d);
+            Assert.Equal(3, fake.Silent);                                              // failed twice, third try worked
+            Assert.Equal(0, fake.Prompted);
+            Assert.False(vm.ProxyStillOn);
+            Assert.StartsWith("Recording stopped automatically", vm.Status);
+            vm.AutoStop = false;
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task AnErrorIsIgnoredWhenTheProxyIsActuallyOff()
+    {
+        var fake = new ProxyFake(silentAllowed: false) { PromptResult = _ => (false, "osascript: something odd") };
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            fake.PromptResult = _ => { fake.On = false; return (false, "osascript: something odd"); };   // reported an error, but the setting is off
+            await vm.StopAsync();
+            Assert.Equal(1, fake.Prompted);
+            Assert.False(vm.ProxyStillOn);
+            Assert.True(vm.NoticeIsSuccess);
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task WhileTheProxyIsLeftOnItKeepsCheckingAndRetrying()
+    {
+        MainViewModel.WatchInterval = TimeSpan.FromMilliseconds(30);
+        var fake = new ProxyFake(silentAllowed: false) { PromptResult = _ => (false, "User canceled. (-128)") };
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            await vm.StopAsync();                                                       // the user cancelled the password prompt
+            Assert.True(vm.ProxyStillOn);
+            fake.On = false;                                                            // someone switched it off in System Settings
+            for (var i = 0; i < 60 && vm.ProxyStillOn; i++) { await Task.Delay(20); Dispatcher.UIThread.RunJobs(); }
+            Assert.False(vm.ProxyStillOn);                                              // the banner goes away by itself
+            Assert.Equal("Your proxy is off now.", vm.Status);
+
+            // with the permission, the background check also retries switching it off
+            fake.On = true;
+            MainViewModel.CanRestoreSilently = () => true;
+            fake.SilentResult = n => n < 2 ? (false, "busy") : (true, "Done.");
+            fake.PromptResult = _ => (false, "User canceled. (-128)");
+            MainViewModel.RestoreProxySilently = () => { var r = fake.SilentResult(++fake.Silent); if (r.Item1) fake.On = false; return r; };
+            vm.IsCapturing = true;
+            MainViewModel.CanRestoreSilently = () => false;                             // Stop itself has to ask, and is cancelled
+            await vm.StopAsync();
+            Assert.True(vm.ProxyStillOn);
+            MainViewModel.CanRestoreSilently = () => true;                              // then the permission is added
+            for (var i = 0; i < 80 && vm.ProxyStillOn; i++) { await Task.Delay(20); Dispatcher.UIThread.RunJobs(); }
+            Assert.False(vm.ProxyStillOn);
+            Assert.True(fake.Silent >= 2);
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task AfterACancelledPromptItAsksAgainOnlyWhenTheWindowIsActivated()
+    {
+        var clock = new DateTime(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc);
+        MainViewModel.Now = () => clock;
+        var fake = new ProxyFake(silentAllowed: false) { PromptResult = n => n == 1 ? (false, "User canceled. (-128)") : (true, "Done.") };
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            await vm.StopAsync();
+            Assert.Equal(1, fake.Prompted);
+            vm.UserIsBack(activated: false); await Settle(2);                          // clicks do not nag
+            Assert.Equal(1, fake.Prompted);
+            clock = clock.AddSeconds(10);
+            vm.UserIsBack(activated: true); await Settle(2);                           // but not straight away either
+            Assert.Equal(1, fake.Prompted);
+            clock = clock.AddSeconds(40);
+            vm.UserIsBack(activated: true); await Settle(6);                           // brought to the front later: ask once
+            Assert.Equal(2, fake.Prompted);
+            Assert.False(vm.ProxyStillOn);
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task TurningOnAutoStopOffersTheNoPasswordPermission()
+    {
+        var keepInstall = RulesVm.InstallPermission;
+        MainViewModel.IsMac = () => true;
+        var installs = 0;
+        RulesVm.InstallPermission = () => { installs++; return (true, "Done."); };
+        try
+        {
+            var (_, vm, ui) = Open(false);
+            ui.ConfirmAnswer = true;
+            vm.AutoStop = true;
+            await Settle(6);
+            Assert.Equal("Let Auto-stop switch the proxy off on its own?", ui.ConfirmTitle);
+            Assert.Equal(1, installs);
+            Assert.Contains("without asking for a password", vm.Status);
+            vm.AutoStop = false;
+            ui.ConfirmAnswer = false; ui.ConfirmTitle = null;
+            vm.AutoStop = true;                                                         // declined: Auto-stop stays on, nothing installed
+            await Settle(6);
+            Assert.Equal(1, installs);
+            Assert.True(vm.AutoStop);
+            Assert.Contains("ask for your password when you are back", vm.Status);
+            vm.AutoStop = false;
+        }
+        finally { RulesVm.InstallPermission = keepInstall; ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task CopyTablePutsTabSeparatedRowsOnTheClipboard()
+    {
+        var (_, vm, ui) = Open(false);
+        vm.AddFlow(ReportFlow(10));
+        vm.SelectedFlow = vm.Flows.Last();
+        Dispatcher.UIThread.RunJobs();
+        ui.OnCsv = _ => CsvAction.Copy;
+        ui.LastSaveName = null;
+        await vm.DownloadResponseCsvCommand.ExecuteAsync(null);
+        Assert.Null(ui.LastSaveName);                                                  // copy does not save a file
+        var lines = ui.Clipboard.TrimEnd('\n').Split('\n');
+        Assert.Equal(11, lines.Length);
+        Assert.StartsWith("field_0\tfield_1\t", lines[0]);
+        Assert.Equal(72, lines[0].Split('\t').Length);
+        Assert.StartsWith("value 0-0\t", lines[1]);
+        Assert.Contains("Copied 10 rows and 72 columns", vm.NoticeText);
+    }
+
+    [AvaloniaFact]
+    public async Task CopyTableWorksThroughTheRealWindow()
+    {
+        var w = new MainWindow(); var vm = w.ViewModel;                             // the real window as the UI, not the test stand-in
+        Samples.Fill(vm);
+        w.Show(); Dispatcher.UIThread.RunJobs();
+        vm.AddFlow(ReportFlow(10));
+        vm.SelectedFlow = vm.Flows.Last();
+        await Settle(4);
+        var pending = vm.DownloadResponseCsvCommand.ExecuteAsync(null);
+        CsvExportWindow? dialog = null;
+        for (var i = 0; i < 80 && dialog == null; i++) { await Task.Delay(25); Dispatcher.UIThread.RunJobs(); dialog = w.OwnedWindows.OfType<CsvExportWindow>().FirstOrDefault(); }
+        Assert.NotNull(dialog);
+        var copy = dialog!.FindControl<Button>("CopyButton")!;
+        for (var i = 0; i < 80 && !copy.IsEffectivelyEnabled; i++) { await Task.Delay(25); Dispatcher.UIThread.RunJobs(); }
+        RealClick(copy);
+        await pending; await Settle(4);
+        Assert.Contains("Copied 10 rows and 72 columns", vm.NoticeText);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task WithPermissionAManualStopStillAsksWhenTheSilentSwitchCannotRestore()
+    {
+        // e.g. a company proxy was on before recording: the permission cannot put it back, a password can
+        var fake = new ProxyFake(silentAllowed: true) { SilentResult = _ => (false, "sudo: a password is required") };
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            await vm.StopAsync();
+            Assert.Equal(3, fake.Silent);                                              // silent tries first
+            Assert.Equal(1, fake.Prompted);                                            // then the password, since you are here
+            Assert.False(vm.ProxyStillOn);
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task ALateCheckDoesNotTouchTheProxyOfANewRecording()
+    {
+        MainViewModel.WatchInterval = TimeSpan.FromMilliseconds(30);
+        var fake = new ProxyFake(silentAllowed: false) { PromptResult = _ => (false, "User canceled. (-128)") };
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            await vm.StopAsync();
+            Assert.True(vm.ProxyStillOn);
+            vm.IsCapturing = true;                                                      // a new recording started
+            MainViewModel.CanRestoreSilently = () => true;
+            fake.On = false;
+            await Settle(12);
+            Assert.Equal(0, fake.Silent);                                              // no switch-off while recording
+            Assert.NotEqual("Your proxy is off now.", vm.Status);
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    // ---------- review round 1: proxy switch-off ----------
+
+    [AvaloniaFact]
+    public async Task WithAnEarlierProxyAManualStopAsksForThePasswordStraightAway()
+    {
+        // a company proxy was on before recording: the no-password permission cannot put it back, so no silent tries
+        var fake = new ProxyFake(silentAllowed: true) { SilentResult = _ => (false, "sudo: a password is required") };
+        MainViewModel.HasEarlierProxy = () => true;
+        MainViewModel.RetryDelay = TimeSpan.FromSeconds(2);                        // the real delay: a silent retry would show
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await vm.StopAsync();
+            Assert.Equal(0, fake.Silent);
+            Assert.Equal(1, fake.Prompted);
+            Assert.False(vm.ProxyStillOn);
+            Assert.True(sw.ElapsedMilliseconds < 1500, $"the prompt came after {sw.ElapsedMilliseconds} ms");
+        }
+        finally { MainViewModel.RetryDelay = TimeSpan.FromMilliseconds(5); ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task WithAnEarlierProxyAutoStopWaitsForYouAndDoesNotRetrySilently()
+    {
+        var clock = new DateTime(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc);
+        MainViewModel.Now = () => clock;
+        MainViewModel.WatchInterval = TimeSpan.FromMilliseconds(20);
+        var fake = new ProxyFake(silentAllowed: true) { SilentResult = _ => (false, "sudo: a password is required") };
+        MainViewModel.HasEarlierProxy = () => true;
+        try
+        {
+            var (_, vm, _) = Open(false);
+            await IdleStop(vm, d => clock += d);
+            Assert.False(vm.IsCapturing);
+            Assert.Equal(0, fake.Prompted);                                            // nobody is there to answer
+            Assert.Equal(0, fake.Silent);                                              // and a silent try cannot work
+            Assert.True(vm.ProxyStillOn);
+            Assert.Contains("Putting back the proxy you had before recording", vm.LeftoverDetail);
+            await Settle(12);                                                           // several watch rounds
+            Assert.Equal(0, fake.Silent);
+            Assert.True(vm.ProxyStillOn);
+
+            vm.UserIsBack(activated: false);                                            // back: ask once
+            await Settle(6);
+            Assert.Equal(1, fake.Prompted);
+            Assert.False(vm.ProxyStillOn);
+            vm.AutoStop = false;
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task TheAutoStopOfferDoesNotPromiseASilentSwitchOffWhenAnEarlierProxyMustBePutBack()
+    {
+        var keepInstall = RulesVm.InstallPermission;
+        MainViewModel.IsMac = () => true;
+        MainViewModel.HasEarlierProxy = () => true;
+        RulesVm.InstallPermission = () => (true, "Done.");
+        try
+        {
+            var (_, vm, ui) = Open(false);
+            ui.ConfirmAnswer = true;
+            vm.AutoStop = true;
+            await Settle(6);
+            Assert.DoesNotContain("now switch the proxy off without asking for a password", vm.Status);
+            Assert.Contains("still needs your password", vm.Status);
+            vm.AutoStop = false;
+        }
+        finally { RulesVm.InstallPermission = keepInstall; ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task AFailedProxyCheckIsNotTakenAsOff()
+    {
+        MainViewModel.WatchInterval = TimeSpan.FromMilliseconds(20);
+        var fake = new ProxyFake(silentAllowed: false) { PromptResult = _ => (false, "User canceled. (-128)") };
+        bool? check = null;                                                             // networksetup timed out, say
+        MainViewModel.ProxyPointsHere = _ => check;
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            await vm.StopAsync();
+            Assert.True(vm.ProxyStillOn);                                              // not "the proxy is off"
+            await Settle(10);
+            Assert.True(vm.ProxyStillOn);                                              // the watch keeps going
+            check = false;                                                              // a real answer: it is off
+            for (var i = 0; i < 60 && vm.ProxyStillOn; i++) { await Task.Delay(20); Dispatcher.UIThread.RunJobs(); }
+            Assert.False(vm.ProxyStillOn);
+            Assert.Equal("Your proxy is off now.", vm.Status);
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task ARecordThatFailsToStartKeepsWatchingTheLeftoverProxy()
+    {
+        MainViewModel.WatchInterval = TimeSpan.FromMilliseconds(20);
+        var fake = new ProxyFake(silentAllowed: false) { PromptResult = _ => (false, "User canceled. (-128)") };
+        var keepApps = MainViewModel.GetRunningApps;
+        MainViewModel.GetRunningApps = () => Task.FromResult(new List<AppEntry> { new("Demo App", "demo.app") { IsRunning = true } });
+        MainViewModel.CertIsTrusted = _ => true;
+        MainViewModel.EnableSystemProxy = _ => (false, "denied in this test");
+        try
+        {
+            var (_, vm, _) = Open(false);
+            await vm.RefreshAppsAsync();
+            vm.Others.Concat(vm.Favorites).First(a => a.Key == "demo.app").IsSelected = true;
+            vm.IsCapturing = true;
+            await vm.StopAsync();
+            Assert.True(vm.ProxyStillOn);
+            await vm.ToggleCaptureCommand.ExecuteAsync(null);                           // Record: the proxy cannot be set
+            Assert.False(vm.IsCapturing);
+            Assert.Contains("Could not set the system proxy", vm.Status);
+            Assert.True(vm.ProxyStillOn);
+            fake.On = false;                                                            // switched off in System Settings
+            for (var i = 0; i < 60 && vm.ProxyStillOn; i++) { await Task.Delay(20); Dispatcher.UIThread.RunJobs(); }
+            Assert.False(vm.ProxyStillOn);                                              // still noticed
+        }
+        finally
+        {
+            MainViewModel.GetRunningApps = keepApps;
+            MainViewModel.CertIsTrusted = _ => true; MainViewModel.EnableSystemProxy = _ => (false, "not in tests");
+            ProxyFake.Reset();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TheTopLineSaysTheProxyIsStillOnOnEveryPage()
+    {
+        var fake = new ProxyFake(silentAllowed: false) { PromptResult = _ => (false, "User canceled. (-128)") };
+        try
+        {
+            var (w, vm, _) = Open();
+            Assert.Equal("Proxy off", vm.ProxyStateTitle);
+            vm.IsCapturing = true;
+            await vm.StopAsync();
+            Assert.True(vm.ProxyStillOn);
+            Assert.Equal("Proxy still on", vm.ProxyStateTitle);
+            Assert.True(w.FindControl<Button>("FixProxyButton")!.IsEffectivelyVisible);
+            Assert.True(w.FindControl<Avalonia.Controls.Shapes.Ellipse>("ProxyLeftOnDot")!.IsEffectivelyVisible);
+            vm.ShowPageCommand.Execute("Runner");                                     
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(w.FindControl<Button>("FixProxyButton")!.IsEffectivelyVisible);
+            Shot(w, "36-proxy-still-on-other-page");
+            vm.ShowPageCommand.Execute("Capture");
+            Shot(w, "37-proxy-still-on-capture");
+
+            fake.PromptResult = _ => (true, "Done.");
+            await vm.FixLeftoverProxyCommand.ExecuteAsync(null);
+            Assert.False(vm.ProxyStillOn);
+            Assert.Equal("Proxy off", vm.ProxyStateTitle);
+            Assert.False(w.FindControl<Button>("FixProxyButton")!.IsEffectivelyVisible);
+
+            vm.LeftoverProxy = "Wi-Fi: 127.0.0.1:9999";                                 // a dead proxy from a crash
+            Assert.Equal("Proxy still on", vm.ProxyStateTitle);
+            Assert.Contains("dead proxy", vm.ProxyStateDetail);
+            vm.LeftoverProxy = "";
+            w.Close();
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    // ---------- review round 2: quitting, crash leftovers and out-of-date settings ----------
+
+    static async Task WaitUntil(Func<bool> done) { for (var i = 0; i < 100 && !done(); i++) { await Task.Delay(20); Dispatcher.UIThread.RunJobs(); } Assert.True(done()); }
+
+    [AvaloniaTheory]
+    [InlineData(true, 1)]    // the running switch-off works: a second one would switch off a restored company proxy
+    [InlineData(false, 2)]   // it is cancelled: quitting must try again
+    public async Task QuittingWhileStopIsStillSwitchingOffDoesNotLeaveTheProxyOn(bool firstWorks, int prompts)
+    {
+        using var gate = new ManualResetEventSlim();
+        var fake = new ProxyFake(silentAllowed: false);
+        fake.PromptResult = n => { if (n > 1) return (true, "Done."); gate.Wait(5000); return firstWorks ? (true, "Done.") : (false, "User canceled. (-128)"); };
+        if (firstWorks) MainViewModel.ProxyPointsHere = _ => fake.On ? true : null;       // even when the check afterwards fails
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            var stop = vm.StopAsync();
+            await WaitUntil(() => fake.Prompted == 1);
+            Assert.Equal("Switching proxy off…", vm.ProxyStateTitle);                     // not "Proxy off" while it is still on
+            Assert.False(vm.ProxyIsOffCard);
+            _ = Task.Delay(100).ContinueWith(_ => gate.Set());
+            vm.Dispose();
+            Assert.False(fake.On);
+            Assert.Equal(prompts, fake.Prompted);
+            await stop; await Settle(4);
+            Assert.Equal(prompts, fake.Prompted);                                         // nothing more runs after quitting
+        }
+        finally { gate.Set(); ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QuittingBetweenSilentRetriesSwitchesTheProxyOff()
+    {
+        var fake = new ProxyFake(silentAllowed: true) { SilentResult = _ => (false, "busy") };
+        MainViewModel.RetryDelay = TimeSpan.FromSeconds(2);
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            var stop = vm.StopAsync();
+            await WaitUntil(() => fake.Silent == 1);
+            await Settle(2);
+            var tries = fake.Silent;
+            vm.Dispose();
+            Assert.False(fake.On);
+            await stop;
+            Assert.Equal((tries, 1), (fake.Silent, fake.Prompted));                       // no retry after quitting
+        }
+        finally { MainViewModel.RetryDelay = TimeSpan.FromMilliseconds(5); ProxyFake.Reset(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]   // replaced in System Settings while recording: not ours to undo
+    [InlineData(null, 1)]    // could not be checked: assume it is ours
+    public void QuittingWhileRecordingOnlySwitchesOffOurOwnProxy(bool? pointsHere, int prompts)
+    {
+        var fake = new ProxyFake(silentAllowed: false);
+        MainViewModel.ProxyPointsHere = _ => pointsHere;
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            vm.Dispose();
+            Assert.Equal(prompts, fake.Prompted);
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]       // Stop
+    [InlineData(false)]      // quit while Record is still switching on
+    public async Task RecordAfterACrashLeftoverEndsWithoutAFalseWarning(bool stopFirst)
+    {
+        using var gate = new ManualResetEventSlim(stopFirst);
+        var fake = new ProxyFake(silentAllowed: false) { On = false };
+        var keepApps = MainViewModel.GetRunningApps;
+        var enabled = 0;
+        MainViewModel.GetRunningApps = () => Task.FromResult(new List<AppEntry> { new("Demo App", "demo.app") { IsRunning = true } });
+        MainViewModel.EnableSystemProxy = _ => { enabled++; gate.Wait(5000); fake.On = true; return (true, "Done."); };
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = false;
+            await vm.RefreshAppsAsync();
+            vm.Others.Concat(vm.Favorites).First(a => a.Key == "demo.app").IsSelected = true;
+            vm.LeftoverProxy = "Wi-Fi: 127.0.0.1:9999";
+            var record = vm.ToggleCaptureCommand.ExecuteAsync(null);
+            await WaitUntil(() => enabled == 1);
+            if (!stopFirst)
+            {
+                _ = Task.Delay(100).ContinueWith(_ => gate.Set());
+                vm.Dispose();
+                Assert.False(fake.On);
+                await record;
+                Assert.False(vm.IsCapturing);
+                Assert.Equal(1, fake.Prompted);
+                return;
+            }
+            await record;
+            Assert.True(vm.IsCapturing);
+            Assert.False(vm.HasLeftoverProxy);
+            await vm.StopAsync();
+            Assert.False(vm.HasLeftoverProxy);
+            Assert.Equal("Proxy off", vm.ProxyStateTitle);
+            vm.Dispose();
+            Assert.Equal(1, fake.Prompted);
+        }
+        finally
+        {
+            gate.Set();
+            MainViewModel.GetRunningApps = keepApps; MainViewModel.EnableSystemProxy = _ => (false, "not in tests");
+            ProxyFake.Reset();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, false)]   // fixed elsewhere meanwhile
+    [InlineData(null, true)]     // could not be read: change nothing, keep the warning
+    public async Task FixNowLooksAgainBeforeItChangesAnything(bool? found, bool stillWarned)
+    {
+        var fake = new ProxyFake(silentAllowed: false);
+        MainViewModel.DetectLeftoverProxy = () => (found, "");
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = false;
+            await Settle(4);
+            vm.LeftoverProxy = "Wi-Fi: 127.0.0.1:9999";
+            await vm.FixLeftoverProxyCommand.ExecuteAsync(null);
+            Assert.Equal(0, fake.Prompted);
+            Assert.Equal(stillWarned, vm.HasLeftoverProxy);
+        }
+        finally { MainViewModel.DetectLeftoverProxy = () => (false, ""); ProxyFake.Reset(); }
+    }
+
+    [AvaloniaFact]
+    public async Task AProxyChangedElsewhereIsLeftAloneAndTheEarlierOneForgotten()
+    {
+        MainViewModel.WatchInterval = TimeSpan.FromMilliseconds(20);
+        var fake = new ProxyFake(silentAllowed: false) { PromptResult = _ => (false, "User canceled. (-128)") };
+        try
+        {
+            var (_, vm, _) = Open(false);
+            vm.IsCapturing = true;
+            await vm.StopAsync();                                                         // cancelled
+            Assert.Equal(0, fake.Forgot);
+            fake.On = false;                                                              // then changed in System Settings
+            await WaitUntil(() => !vm.ProxyStillOn);
+            Assert.True(fake.Forgot > 0);
+
+            var before = fake.Forgot;
+            vm.IsCapturing = true;                                                        // changed while recording
+            await vm.StopAsync();
+            Assert.False(vm.ProxyStillOn);
+            Assert.Equal(1, fake.Prompted);                                               // only the first Stop asked
+            Assert.True(fake.Forgot > before);
+        }
+        finally { ProxyFake.Reset(); }
+    }
+
+    // ---------- review round 1: layout ----------
+
+    [AvaloniaFact]
+    public async Task RequestListShowsStatusAndTimeAtTheMinimumSizeAndAppTypeSizeWhenWide()
+    {
+        var probe = new MainWindow();
+        Assert.True(probe.MinWidth <= 980 && probe.MinHeight <= 600, $"minimum {probe.MinWidth}x{probe.MinHeight}");
+        foreach (var (width, height) in new[] { (probe.MinWidth, probe.MinHeight), (1100.0, 640.0), (1360.0, 860.0), (1440.0, 900.0), (1920.0, 1080.0) })
+        {
+            var w = new MainWindow { Width = width, Height = height };
+            w.ViewModel.Ui = new FakeUi();
+            Samples.Fill(w.ViewModel);
+            w.Show();
+            await Settle(4);
+            var grid = w.FindControl<DataGrid>("FlowGrid")!;
+            DataGridColumn Col(string h) => grid.Columns.First(c => Equals(c.Header, h));
+            Assert.True(Col("Status").IsVisible && Col("Time").IsVisible, $"{width}: Status and Time shown");
+            var used = grid.Columns.Where(c => c.IsVisible).Sum(c => c.ActualWidth);
+            Assert.True(used <= grid.Bounds.Width + 1, $"{width}: columns {used:0} px in a {grid.Bounds.Width:0} px list");
+            Assert.True(Col("Host and path").ActualWidth >= 99, $"{width}: host column {Col("Host and path").ActualWidth:0} px");
+            if (width >= 1900) Assert.True(Col("App").IsVisible && Col("Type").IsVisible && Col("Size").IsVisible, "all columns at 1920");
+            if (width >= 1360) Assert.True(Col("App").IsVisible, $"App at {width} (list {grid.Bounds.Width:0} px)");
+            if (width >= 1440) Assert.True(Col("#").IsVisible, $"# at {width} (list {grid.Bounds.Width:0} px)");
+            var search = w.FindControl<TextBox>("SearchBox")!;
+            var x1 = search.TranslatePoint(new Point(0, 0), w)!.Value.X;
+            w.ViewModel.AddFlow(Samples.Make(99, "SampleClinic", "GET", "https://api.example.com/x", 200, "application/json", "", "application/json", "{}", 5));
+            w.ViewModel.FooterText = "A much longer subtitle with many more requests and megabytes than before · oldest dropped";
+            await Settle(2);
+            var x2 = search.TranslatePoint(new Point(0, 0), w)!.Value.X;
+            if (width >= 1440) Assert.Equal(x1, x2);                                    // the search box does not move
+            w.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void JsonTreeButtonsAreHiddenForBinaryOrEmptyBodies()
+    {
+        var (w, vm, _) = Open();
+        var toggle = w.FindControl<Button>("TreeToggleButton")!;
+        vm.SelectedFlow = vm.Flows.First(f => f.Id == 1);                              // JSON
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.HasJsonTree);
+        Assert.True(toggle.IsVisible);
+        vm.ShowTree = false;                                                            // text mode: still there to switch back
+        Assert.True(vm.HasJsonTree);
+        vm.ShowTree = true;
+        vm.SelectedFlow = vm.Flows.First(f => f.Id == 4);                              // a font: binary, no request body
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(vm.HasJsonTree);
+        Assert.False(toggle.IsVisible);
+        Assert.False(w.FindControl<Button>("ExpandAllButton")!.IsVisible);
+        Assert.False(w.FindControl<Button>("CollapseAllButton")!.IsVisible);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void SlowNetworkPresetShowsWhichOneIsOn()
+    {
+        var rvm = new RulesVm(new AppSettings { DelayMs = 0 }, 2);
+        Assert.True(rvm.IsDelayOff);
+        rvm.SetDelayCommand.Execute("1000");
+        Assert.False(rvm.IsDelayOff);
+        Assert.True(rvm.IsDelay1000);
+        rvm.DelayText = "250";                                                          // a custom value: no preset is on
+        Assert.False(rvm.IsDelayOff || rvm.IsDelay300 || rvm.IsDelay1000 || rvm.IsDelay3000);
+        rvm.DelayText = "3000";
+        var rw = new RulesWindow(rvm); rw.Show();
+        ShowCard(rw, "SlowNetworkCard");
+        var on = rw.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("chip") && b.Classes.Contains("on")).ToList();
+        Assert.Equal("3 s", Assert.Single(on).Content);
+        Shot(rw, "38-slow-network-preset-on");
+        rw.Close();
+    }
+
+    // ---------- review round 1: saving and timers ----------
+
+    [AvaloniaFact]
+    public async Task SavingAHarIntoAFolderThatDoesNotExistShowsAnErrorInsteadOfCrashing()
+    {
+        var (_, vm, ui) = Open(false);
+        ui.SavePath = Path.Combine(Path.GetTempPath(), "ts-missing-" + Guid.NewGuid().ToString("N")[..6], "x.har");
+        await vm.SaveHarCommand.ExecuteAsync(null);
+        Assert.True(vm.NoticeIsError);
+        Assert.StartsWith("Could not save the HAR file.", vm.Status);
+        ui.SavePath = Path.Combine(Path.GetTempPath(), "ts-ok-" + Guid.NewGuid().ToString("N")[..6] + ".har");
+        await vm.SaveHarCommand.ExecuteAsync(null);
+        Assert.True(vm.NoticeIsSuccess);
+        Assert.Contains("Saved 4 requests", vm.Status);
+        Assert.False(File.Exists(ui.SavePath + ".part"));
+    }
+
+    [AvaloniaFact]
+    public async Task AFailureListingRunningAppsDoesNotEndTheApp()
+    {
+        var keep = MainViewModel.GetRunningApps;
+        try
+        {
+            var (_, vm, _) = Open(false);
+            MainViewModel.GetRunningApps = () => throw new InvalidOperationException("access denied");
+            await vm.RefreshAppsAsync();                                                // no exception: the next tick tries again
+            MainViewModel.GetRunningApps = () => Task.FromException<List<AppEntry>>(new IOException("busy"));
+            await vm.RefreshAppsAsync();
+            MainViewModel.GetRunningApps = () => Task.FromResult(new List<AppEntry> { new("Demo App", "demo.app") { IsRunning = true } });
+            await vm.RefreshAppsAsync();
+            Assert.Contains(vm.Others.Concat(vm.Favorites), a => a.Key == "demo.app");
+        }
+        finally { MainViewModel.GetRunningApps = keep; }
     }
 }

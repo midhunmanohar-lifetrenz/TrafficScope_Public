@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.VariableUses" x:DataType="r:RequestEditorVm">
+  <UserControl.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" /></UserControl.Styles>
+  <StackPanel Spacing="8">
+    <TextBlock Text="This request uses no variables. Put a name between double curly brackets, like {{code}}, to fill it from the data file." Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !HasVariables}" />
+    <ItemsControl ItemsSource="{Binding Variables}">
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="r:VariableUseVm">
+        <StackPanel Spacing="3" Margin="0,0,0,12" AutomationProperties.Name="{Binding FullText}">
+          <DockPanel>
+            <Border DockPanel.Dock="Right" Classes="statusChip" Classes.success="{Binding IsEnvironment}" Classes.accent="{Binding IsCollection}" Classes.unknown="{Binding IsSecret}"
+                    Classes.exists="{Binding IsOpen}" Classes.failed="{Binding IsProblem}" VerticalAlignment="Center" Margin="8,0,0,0"><TextBlock Text="{Binding Source}" FontSize="11" /></Border>
+            <TextBlock Text="{Binding Display}" Classes="mono" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Display}" />
+          </DockPanel>
+          <TextBlock Text="{Binding Value}" Classes="caption" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasValue}" ToolTip.Tip="{Binding Value}" />
+          <TextBlock Text="{Binding Note}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding HasNote}" />
+        </StackPanel>
+      </DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

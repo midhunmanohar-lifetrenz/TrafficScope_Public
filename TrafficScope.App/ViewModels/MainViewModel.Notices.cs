@@ -1,9 +1,5 @@
-using System.Collections.ObjectModel;
-using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using TrafficScope.Core;
 
 namespace TrafficScope.ViewModels;
 
@@ -84,20 +80,52 @@ public partial class MainViewModel
         return NoticeKind.Success;
     }
 
-    /// <summary>Shows a banner that hides itself; progress messages ("…") stay until the next one, errors stay longer.</summary>
-    public async void Notify(string text, NoticeKind kind, string? file = null)
+    /// <summary>Tests shorten the time a message stays.</summary>
+    internal static double NoticeTime { get; set; } = 1;
+
+    /// <summary>Shows a small message that always hides itself; errors, and a saved file with its buttons, stay a little longer.</summary>
+    public void Notify(string text, NoticeKind kind, string? file = null)
     {
         NoticeFile = file;
-        _noticeCts?.Cancel();
-        _noticeCts = new CancellationTokenSource();
-        var token = _noticeCts.Token;
+        var token = Renew(ref _noticeCts);
         NoticeKind = kind; NoticeText = text;
-        if (string.IsNullOrEmpty(text) || (kind == NoticeKind.Info && text.EndsWith("…"))) return;
-        // A notice about a saved file stays longer, so there is time to press Open or Show in Finder.
-        var ms = kind == NoticeKind.Error ? 10000 : file != null ? 12000 : kind == NoticeKind.Warning ? 6000 : 4500;
-        try { await Task.Delay(ms, token); NoticeText = ""; NoticeFile = null; }
+        if (string.IsNullOrEmpty(text)) return;
+        // A saved file has buttons (Open, Show in Finder), and "…" waits for something, such as a password.
+        var ms = kind == NoticeKind.Error || file != null || text.EndsWith('…') ? 8000 : kind == NoticeKind.Warning ? 6000 : 3000;
+        _ = HideNoticeAfterAsync(ms, token);
+    }
+
+    async Task HideNoticeAfterAsync(int ms, CancellationToken token)
+    {
+        try { await Task.Delay((int)(ms * NoticeTime), token); if (NoticeText == _standing) _standing = null; NoticeText = ""; NoticeFile = null; ShowStanding(); }
         catch (TaskCanceledException) { }
     }
 
-    [RelayCommand] void DismissNotice() { _noticeCts?.Cancel(); NoticeText = ""; NoticeFile = null; }
+    /// <summary>The settings folder of an old copy that was used after the rename, when there is one.</summary>
+    public static Func<string?> OldFolder { get; set; } = () => Core.DataFolder.LeftBeside(Core.FavoritesStore.DataDir);
+
+    /// <summary>Two folders with data: nothing is merged, so say where the rest is instead of just not showing it. Shown at every start.</summary>
+    internal void TellAboutOldFolder()
+    {
+        if (OldFolder() is not { } old) return;
+        _standing = $"An old TrafficScope settings folder is also there. Tapline uses {Core.FavoritesStore.DataDir} and does not show the collections, settings and run history in {old}. Rows sent from there still count as sent. Do not send anything from the old app: use only Tapline.";
+        if (string.IsNullOrEmpty(NoticeText)) ShowStanding();   // never over a message that is still up
+    }
+
+    /// <summary>A longer note: when another message takes its place, it comes back once, until it was up for its full time or is closed.</summary>
+    string? _standing;
+    void ShowStanding()
+    {
+        if (_standing is not { } text) return;
+        var token = Renew(ref _noticeCts);
+        NoticeFile = null; NoticeKind = NoticeKind.Warning; NoticeText = text;
+        _ = HideNoticeAfterAsync(25000, token);
+    }
+
+    [RelayCommand] void DismissNotice()
+    {
+        if (NoticeText == _standing) _standing = null;
+        _noticeCts?.Cancel(); NoticeText = ""; NoticeFile = null;
+        ShowStanding();
+    }
 }

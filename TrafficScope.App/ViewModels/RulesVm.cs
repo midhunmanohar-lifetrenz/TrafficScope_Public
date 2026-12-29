@@ -22,7 +22,7 @@ public partial class RulesVm : ObservableObject
         _delayText = s.DelayMs.ToString();
         _maskSecrets = s.MaskSecrets;
         _theme = s.Theme;
-        _postmanCollection = string.IsNullOrWhiteSpace(s.PostmanCollection) ? "TrafficScope" : s.PostmanCollection;
+        _postmanCollection = string.IsNullOrWhiteSpace(s.PostmanCollection) ? AppSettings.DefaultPostmanCollection : s.PostmanCollection;
         var hasKey = !string.IsNullOrEmpty(PostmanSetup.GetKey());
         _isPostmanConnected = hasKey && s.PostmanWorkspaceId.Length > 0;
         if (_isPostmanConnected)
@@ -110,7 +110,7 @@ public partial class RulesVm : ObservableObject
         PostmanStatus = "Checking the key with Postman…";
         try
         {
-            var client = PostmanSetup.ClientFactory(key);
+            using var client = PostmanSetup.ClientFactory(key);
             _postmanUser = await client.GetUserAsync();
             var list = await client.GetWorkspacesAsync();
             if (!PostmanSetup.SetKey(key)) { PostmanStatus = "Could not store the key securely on this computer."; return; }
@@ -146,7 +146,6 @@ public partial class RulesVm : ObservableObject
     [RelayCommand] void AddMapRemote() { var vm = new MapRuleVm(new MapRule { Name = "Map Remote", IsRemote = true, UrlContains = "/api/" }); Maps.Add(vm); SelectedMap = vm; }
     [RelayCommand] void DeleteMap() { if (SelectedMap != null) { Maps.Remove(SelectedMap); SelectedMap = Maps.LastOrDefault(); } }
     public string[] Themes { get; } = { "System", "Light", "Dark" };
-    public string[] DelayPresets { get; } = { "0", "300", "1000", "3000" };
 
     [ObservableProperty] int _selectedTab;
     [ObservableProperty] MockRuleVm? _selectedMock;
@@ -167,6 +166,17 @@ public partial class RulesVm : ObservableObject
     [RelayCommand] void DeleteBreakpoint() { if (SelectedBreakpoint != null) { Breakpoints.Remove(SelectedBreakpoint); SelectedBreakpoint = Breakpoints.LastOrDefault(); } }
     [RelayCommand] void SetDelay(string ms) => DelayText = ms;
 
+    /// <summary>The delay the box holds (what Commit saves); the preset chip with this value shows as on.</summary>
+    int DelayValue => int.TryParse(DelayText, out var d) ? Math.Clamp(d, 0, 60000) : 0;
+    public bool IsDelayOff => DelayValue == 0;
+    public bool IsDelay300 => DelayValue == 300;
+    public bool IsDelay1000 => DelayValue == 1000;
+    public bool IsDelay3000 => DelayValue == 3000;
+    partial void OnDelayTextChanged(string value)
+    {
+        foreach (var p in new[] { nameof(IsDelayOff), nameof(IsDelay300), nameof(IsDelay1000), nameof(IsDelay3000) }) OnPropertyChanged(p);
+    }
+
     /// <summary>Writes the edits back into the settings object.</summary>
     public void Commit()
     {
@@ -177,7 +187,7 @@ public partial class RulesVm : ObservableObject
         _s.DelayMs = int.TryParse(DelayText, out var d) ? Math.Clamp(d, 0, 60000) : 0;
         _s.MaskSecrets = MaskSecrets;
         _s.Theme = Theme;
-        _s.PostmanCollection = string.IsNullOrWhiteSpace(PostmanCollection) ? "TrafficScope" : PostmanCollection.Trim();
+        _s.PostmanCollection = string.IsNullOrWhiteSpace(PostmanCollection) ? AppSettings.DefaultPostmanCollection : PostmanCollection.Trim();
         if (IsPostmanConnected && SelectedWorkspace != null)
         {
             _s.PostmanWorkspaceId = SelectedWorkspace.Id; _s.PostmanWorkspaceName = SelectedWorkspace.Name;

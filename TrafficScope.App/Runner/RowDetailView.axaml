@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.RowDetailView" x:DataType="r:RowDetailVm">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" />
+    <StyleInclude Source="avares://TrafficScope/Runner/RunStyles.axaml" />
+    <StyleInclude Source="avares://TrafficScope/Runner/ResultStyles.axaml" />
+  </UserControl.Styles>
+  <Border Classes="card" Padding="0">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Margin="12,6,6,6">
+        <TextBlock x:Name="DetailTitle" Text="{Binding Title}" Classes="cardTitle" VerticalAlignment="Center" />
+        <Border Grid.Column="1" Classes="statusChip" Classes.success="{Binding Row.IsSuccess}" Classes.failed="{Binding Row.IsFailed}" Classes.unknown="{Binding Row.IsUnknown}" Classes.exists="{Binding Row.IsExists}"
+                Classes.notSent="{Binding Row.IsNotSent}" Classes.skipped="{Binding Row.IsSkipped}" VerticalAlignment="Center"><TextBlock x:Name="DetailStatus" Text="{Binding Row.StatusText}" /></Border>
+        <TextBlock x:Name="DetailAttempts" Grid.Column="2" Text="{Binding AttemptText}" Classes="caption" VerticalAlignment="Center" HorizontalAlignment="Right" />
+        <Button x:Name="CloseDetailButton" Grid.Column="3" Classes="ghost small" Content="Close" Command="{Binding $parent[r:RunResultsView].((r:RunResultsVm)DataContext).CloseDetailCommand}" />
+      </Grid>
+      <!-- what is needed to send stays in sight; the rest scrolls -->
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="12,10,12,12" IsVisible="{Binding IsReady}">
+        <TextBlock x:Name="ResendBlocked" Text="{Binding Blocked}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsBlocked}" />
+        <Border x:Name="ResendErrorBox" Classes="banner error" IsVisible="{Binding HasError}"><ScrollViewer MaxHeight="90"><TextBlock x:Name="ResendError" Text="{Binding Error}" TextWrapping="Wrap" FontSize="12" /></ScrollViewer></Border>
+        <StackPanel Spacing="8" IsVisible="{Binding !IsBlocked}">
+          <StackPanel Spacing="6" IsVisible="{Binding NeedsReason}">
+            <Border Classes="banner warning"><TextBlock x:Name="ResendGuard" Text="{Binding Guard}" TextWrapping="Wrap" FontSize="12" /></Border>
+            <TextBox x:Name="ReasonBox" Text="{Binding Why}" Watermark="Reason, for example: not in the system" AutomationProperties.Name="Reason for sending the row again" />
+          </StackPanel>
+          <WrapPanel ItemSpacing="8" LineSpacing="4">
+            <Border x:Name="DetailProductionMark" Classes="mark" IsVisible="{Binding IsProduction}"><TextBlock Text="PRODUCTION" /></Border>
+            <TextBlock x:Name="DetailHost" Text="{Binding Host, StringFormat='Sends to {0}'}" Classes="caption" VerticalAlignment="Center" />
+          </WrapPanel>
+          <Grid ColumnDefinitions="*,Auto">
+            <Button x:Name="ResendButton" Classes.secondary="{Binding !IsProduction}" Classes.primary="{Binding IsProduction}" Classes.stop="{Binding IsProduction}" Content="{Binding ResendText}" Command="{Binding ResendCommand}" HorizontalAlignment="Stretch" />
+            <Button x:Name="ResetBodyButton" Grid.Column="1" Margin="8,0,0,0" Classes="secondary" Content="Undo edits" Command="{Binding ResetCommand}" IsVisible="{Binding IsEdited}" ToolTip.Tip="Back to the body made from the data file" />
+          </Grid>
+        </StackPanel>
+      </StackPanel>
+      <Border DockPanel.Dock="Bottom" Classes="divider" IsVisible="{Binding HasRequest}" />
+      <ScrollViewer x:Name="DetailScroll" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="12" Margin="12,4,12,12" IsVisible="{Binding IsReady}">
+          <SelectableTextBlock x:Name="DetailReason" Text="{Binding ReasonText}" FontSize="13" TextWrapping="Wrap" IsVisible="{Binding HasReasonText}" />
+          <Border Classes="banner warning" IsVisible="{Binding HasNote}"><TextBlock x:Name="DetailNote" Text="{Binding Note}" TextWrapping="Wrap" FontSize="12" /></Border>
+          <StackPanel Spacing="4" IsVisible="{Binding HasRequest}">
+            <TextBlock x:Name="BodyLabel" Text="{Binding BodyLabel}" Classes="fieldLabel" />
+            <TextBox x:Name="BodyBox" Classes="edit" Text="{Binding Body}" IsReadOnly="{Binding IsBodyReadOnly}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" MaxHeight="260" AutomationProperties.Name="Request body" />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Server response" Classes="fieldLabel" />
+            <Border Classes="codeBlock" Padding="0"><ScrollViewer MaxHeight="200"><SelectableTextBlock x:Name="ResponseText" Margin="10,8" Classes="mono" Text="{Binding Response}" TextWrapping="Wrap" /></ScrollViewer></Border>
+          </StackPanel>
+          <StackPanel Spacing="4" IsVisible="{Binding HasAttempts}">
+            <TextBlock Text="Attempts" Classes="fieldLabel" />
+            <ItemsControl x:Name="AttemptList" ItemsSource="{Binding Attempts}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" FontSize="12" TextWrapping="Wrap" Margin="0,2" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          </StackPanel>
+          <StackPanel Spacing="4" IsVisible="{Binding HasRequest}">
+            <TextBlock Text="Address and headers (secrets hidden)" Classes="fieldLabel" />
+            <SelectableTextBlock x:Name="RequestHead" Classes="mono" Text="{Binding RequestHead}" TextWrapping="Wrap" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+</UserControl>

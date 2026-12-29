@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TrafficScope.Core;
+using TrafficScope.Core.Runner;
 
 namespace TrafficScope.ViewModels;
 
@@ -19,6 +20,16 @@ public partial class MainViewModel
     /// <summary>Bodies above this are prepared in the background so the window never freezes.</summary>
     public const int BackgroundLoadBytes = 256 * 1024;
     int _inspectorVersion;
+    int _inspectorHold;
+    FlowVm? _inspectorFor;
+    bool _inspectorLoaded;
+
+    /// <summary>While held, selection changes do not reload the inspector; releasing loads it once if the selection really changed.</summary>
+    void HoldInspector() => _inspectorHold++;
+    void ReleaseInspector()
+    {
+        if (--_inspectorHold == 0 && (!_inspectorLoaded || !ReferenceEquals(_inspectorFor, SelectedFlow))) LoadInspector();
+    }
     [ObservableProperty] bool _inspectorLoading;
 
     static long BodyBytes(Flow f) => (long)(f.RequestBody?.Length ?? 0) + (f.ResponseBody?.Length ?? 0);
@@ -50,8 +61,11 @@ public partial class MainViewModel
     void LoadInspector()
     {
         var f = SelectedFlow?.Flow;
+        _inspectorFor = SelectedFlow; _inspectorLoaded = true;
         var version = ++_inspectorVersion;
-        RequestTree.Clear(); ResponseTree.Clear(); RequestHeaders.Clear(); ResponseHeaders.Clear();
+        // The JSON trees are kept for a small body: ApplyPrepared reuses their rows (much faster than new ones).
+        if (f == null || BodyBytes(f) > BackgroundLoadBytes) { RequestTree.Clear(); ResponseTree.Clear(); }
+        RequestHeaders.Clear(); ResponseHeaders.Clear();
         _requestCsv = new(); _responseCsv = new(); NotifyCsv();
         QueryParams.Clear(); FormFields.Clear(); RequestCookies.Clear(); ResponseCookies.Clear(); TimingRows.Clear();
         ResponseImage = null; JwtText = "";
@@ -120,13 +134,21 @@ public partial class MainViewModel
         RequestBodyText = d.RequestBody; ResponseBodyText = d.ResponseBody;
         RequestText = d.RequestRaw; ResponseText = d.ResponseRaw;
         RequestHexText = d.RequestHex; ResponseHexText = d.ResponseHex;
-        RequestTree.Clear(); ResponseTree.Clear();
         // Large responses open one level only; every list shows 100 rows at a time.
         var open = d.Large ? 1 : 3;
-        if (d.RequestTree != null) RequestTree.Add(new JsonNodeVm(d.RequestTree, 0, open, isRequest: true));
-        if (d.ResponseTree != null) ResponseTree.Add(new JsonNodeVm(d.ResponseTree, 0, open));
+        SetTree(RequestTree, d.RequestTree, open, isRequest: true);
+        SetTree(ResponseTree, d.ResponseTree, open, isRequest: false);
         _requestCsv = d.RequestCsv; _responseCsv = d.ResponseCsv;
         NotifyCsv();
+    }
+
+    /// <summary>Shows a tree. The rows already on screen are given the new values when they can be (same result as new rows).</summary>
+    static void SetTree(ObservableCollection<JsonNodeVm> tree, JsonNodeInfo? info, int open, bool isRequest)
+    {
+        if (info == null) { tree.Clear(); return; }
+        if (tree.Count == 1 && tree[0].Reuse(info, 0, open, Array.Empty<CsvPathSegment>(), isRequest)) return;
+        tree.Clear();
+        tree.Add(new JsonNodeVm(info, 0, open, isRequest: isRequest));
     }
 
     // ---------- download as CSV ----------
@@ -182,16 +204,35 @@ public partial class MainViewModel
         var sources = found.ToList();
         if (preselect != null && !sources.Contains(preselect, CsvSourceComparer.Instance)) sources.Insert(0, preselect);
         if (sources.Count == 0) return;
-        var name = Uri.TryCreate(f.Url, UriKind.Absolute, out var u) ? Path.GetFileName(u.AbsolutePath.TrimEnd('/')) : "";
-        var subtitle = (name.Length > 0 ? name : f.Host) + " · " + (request ? "request body" : "response body");
-        var vm = new CsvExportVm(subtitle, body, sources, preselect, s => CsvExport.FileName(f.Url, s, request));
+        var tail = Uri.TryCreate(f.Url, UriKind.Absolute, out var u) ? u.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).TakeLast(4).ToArray() : Array.Empty<string>();
+        var subtitle = f.Host + (tail.Length > 0 ? " · …/" + string.Join("/", tail) : "") + " · " + (request ? "request body" : "response body");
+        var stamp = LocalNow();   // one time for the name shown and the name saved
+        var vm = new CsvExportVm(subtitle, body, sources, preselect, s => CsvExport.FileName(f.Url, s, request, stamp));
         if (!await Ui.ChooseCsvAsync(vm) || vm.Selected == null) return;
-        await SaveCsv(f, body, request, vm.Selected.Source);
+        if (vm.Choice == CsvAction.Copy) await CopyCsv(body, vm.Selected.Source);
+        else if (vm.Choice == CsvAction.Download) await SaveCsv(f, body, request, vm.Selected.Source, stamp);
     }
 
-    async Task SaveCsv(Flow f, byte[] body, bool request, CsvSource source)
+    /// <summary>Most text Copy will put on the clipboard; larger tables are better downloaded.</summary>
+    public const int MaxClipboardChars = 20 * 1024 * 1024;
+
+    async Task CopyCsv(byte[] body, CsvSource source)
     {
-        var path = await Ui!.PickSaveFileAsync(CsvExport.FileName(f.Url, source, request));
+        try
+        {
+            var (text, r) = await Task.Run(() => CsvExport.ToClipboardText(body, source));
+            if (text.Length > MaxClipboardChars) { Say($"This table is {Formatting.Size(text.Length)}, too large to copy comfortably. Use Download CSV instead.", NoticeKind.Warning); return; }
+            await Copy(text, $"Copied {r.Rows:N0} row{(r.Rows == 1 ? "" : "s")} and {r.Columns:N0} column{(r.Columns == 1 ? "" : "s")}. Paste into Excel, Numbers or Google Sheets.");
+        }
+        catch (Exception ex) { Fail("Could not copy the table. " + ex.Message); }
+    }
+
+    /// <summary>Local time for file names; tests fix it.</summary>
+    public static Func<DateTime> LocalNow { get; set; } = () => DateTime.Now;
+
+    async Task SaveCsv(Flow f, byte[] body, bool request, CsvSource source, DateTime stamp)
+    {
+        var path = await Ui!.PickSaveFileAsync(CsvExport.FileName(f.Url, source, request, stamp));
         if (path == null) return;
         try
         {
@@ -200,7 +241,7 @@ public partial class MainViewModel
                 var tmp = path + ".part";
                 CsvResult res;
                 using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None)) res = CsvExport.Write(body, source, fs);
-                File.Move(tmp, path, overwrite: true);
+                AtomicFile.Replace(tmp, path);
                 return res;
             });
             Say($"Saved {r.Rows:N0} row{(r.Rows == 1 ? "" : "s")} and {r.Columns:N0} column{(r.Columns == 1 ? "" : "s")} to {Path.GetFileName(path)}.", NoticeKind.Success, path);
@@ -226,7 +267,7 @@ public partial class MainViewModel
         if (f == null || Ui == null || body is not { Length: > 0 }) { await ShowToast(request ? "This request has no body to save." : "This response has no body to save."); return false; }
         var type = request ? f.RequestContentType : f.ResponseContentType;
         if (JsonTree.LooksLikeJson(type, body) && Formatting.IsText(type, body)) type = "application/json";
-        var path = await Ui.PickSaveFileAsync(Formatting.BodyFileName(f.Url, type, request));
+        var path = await Ui.PickSaveFileAsync(Formatting.BodyFileName(f.Url, type, request, LocalNow()));
         if (path == null) return false;
         try
         {

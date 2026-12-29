@@ -7,7 +7,7 @@ public static class CurlBuilder
     static readonly HashSet<string> Skip = new(StringComparer.OrdinalIgnoreCase)
         { "Host", "Content-Length", "Connection", "Proxy-Connection", "Accept-Encoding" };
 
-    public static string Quote(string s) => "'" + s.Replace("'", "'\\''") + "'";
+    public static string Quote(string s) => MacShell.Quote(s);
 
     public static string Build(Flow f, bool mask = false)
     {

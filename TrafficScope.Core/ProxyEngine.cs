@@ -44,7 +44,6 @@ public sealed class ProxyEngine : IDisposable
     public DateTime? CaptureStartedAt { get; private set; }
     public event Action<Flow>? FlowStarted;
     public event Action<Flow>? FlowUpdated;
-    public event Action<string>? Log;
     /// <summary>Set by the UI; awaited while a breakpoint holds the flow. Null = breakpoints are skipped.</summary>
     public Func<BreakpointContext, Task>? BreakpointHandler { get; set; }
 
@@ -52,8 +51,8 @@ public sealed class ProxyEngine : IDisposable
     {
         _proxy = new ProxyServer(userTrustRootCertificate: false, machineTrustRootCertificate: false, trustRootCertificateAsAdmin: false);
         _proxy.CertificateManager.RootCertificateName = CertificateService.RootName;
-        _proxy.CertificateManager.RootCertificateIssuerName = "TrafficScope";
-        _proxy.CertificateManager.PfxFilePath = Path.Combine(dataDir, "rootCert.pfx");
+        _proxy.CertificateManager.RootCertificateIssuerName = "Tapline";
+        _proxy.CertificateManager.PfxFilePath = CertificateService.KeyPath(dataDir);
         // The key file is made owner-only and (in the real data folder) re-encrypted with a random password
         // kept in the Keychain / DPAPI, so other users and programs cannot copy the trusted root key.
         _dataDir = dataDir;
@@ -143,10 +142,7 @@ public sealed class ProxyEngine : IDisposable
 
     static string HeadersToText(IEnumerable<KeyValuePair<string, string>> h) => string.Join("\n", h.Select(x => $"{x.Key}: {x.Value}"));
 
-    internal static List<KeyValuePair<string, string>> ParseHeaders(string text) =>
-        text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Contains(':'))
-            .Select(l => { var i = l.IndexOf(':'); return new KeyValuePair<string, string>(l[..i].Trim(), l[(i + 1)..].Trim()); })
-            .Where(kv => kv.Key.Length > 0).ToList();
+    internal static List<KeyValuePair<string, string>> ParseHeaders(string text) => Formatting.ParseHeaders(text);
 
     /// <summary>True for content worth holding in memory when its size is not known up front.</summary>
     public static bool IsTextType(string? contentType)
@@ -209,8 +205,8 @@ public sealed class ProxyEngine : IDisposable
             if (ctx.Abort)
             {
                 flow.Error = "Cancelled at breakpoint";
-                e.GenericResponse("Request cancelled by TrafficScope breakpoint", HttpStatusCode.Forbidden, new Dictionary<string, Titanium.Web.Proxy.Models.HttpHeader>());
-                CompleteSynthetic(flow, 403, "Forbidden", "text/plain", "Request cancelled by TrafficScope breakpoint");
+                e.GenericResponse("Request cancelled by Tapline breakpoint", HttpStatusCode.Forbidden, new Dictionary<string, Titanium.Web.Proxy.Models.HttpHeader>());
+                CompleteSynthetic(flow, 403, "Forbidden", "text/plain", "Request cancelled by Tapline breakpoint");
                 return;
             }
             ApplyRequestEdits(e, flow, ctx);
@@ -233,7 +229,7 @@ public sealed class ProxyEngine : IDisposable
             }
             catch (Exception ex)
             {
-                bytes = System.Text.Encoding.UTF8.GetBytes($"TrafficScope Map Local could not read {file}: {ex.Message}"); status = 502; type = "text/plain; charset=utf-8";
+                bytes = System.Text.Encoding.UTF8.GetBytes($"Tapline Map Local could not read {file}: {ex.Message}"); status = 502; type = "text/plain; charset=utf-8";
             }
             e.GenericResponse(bytes, (HttpStatusCode)status, new Dictionary<string, HttpHeader> { ["Content-Type"] = new HttpHeader("Content-Type", type) });
             flow.StatusCode = status; flow.StatusDescription = ((HttpStatusCode)status).ToString();
@@ -241,7 +237,6 @@ public sealed class ProxyEngine : IDisposable
             flow.ResponseHeaders = new() { new("Content-Type", type) };
             flow.ResponseBody = bytes;
             FlowUpdated?.Invoke(flow);
-            flow.RaiseChanged();
             return;
         }
         if (map is { IsRemote: true })
@@ -294,7 +289,6 @@ public sealed class ProxyEngine : IDisposable
         if (extra != null) flow.ResponseHeaders.AddRange(extra);
         flow.ResponseBody = System.Text.Encoding.UTF8.GetBytes(body);
         FlowUpdated?.Invoke(flow);
-        flow.RaiseChanged();
     }
 
     async Task OnResponse(object sender, SessionEventArgs e)
@@ -342,7 +336,6 @@ public sealed class ProxyEngine : IDisposable
             }
         }
         FlowUpdated?.Invoke(flow);
-        flow.RaiseChanged();
     }
 
     /// <summary>Runs when a session ends, including when it failed: a flow with no response gets an error instead of staying pending.</summary>
@@ -355,7 +348,6 @@ public sealed class ProxyEngine : IDisposable
             flow.Error = ex?.Message ?? "No response: the connection failed or was closed before the server answered.";
             flow.Duration = DateTime.Now - flow.StartedAt;
             FlowUpdated?.Invoke(flow);
-            flow.RaiseChanged();
         }
         return Task.CompletedTask;
     }
@@ -370,7 +362,7 @@ public sealed class ProxyEngine : IDisposable
 
     public void Dispose()
     {
-        try { Stop(); } catch { }
+        try { Stop(); } catch (Exception ex) { ProxyLog.Write("proxy did not stop cleanly while closing: " + ex.Message); }
         _proxy.Dispose();
     }
 }

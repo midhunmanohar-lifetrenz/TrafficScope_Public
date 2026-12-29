@@ -36,8 +36,6 @@ public sealed class Flow
     public string Mapped { get; set; } = "";
     public string MappedTo { get; set; } = "";
     public string Source { get; set; } = "";
-    public event Action<Flow>? Changed;
-    public void RaiseChanged() => Changed?.Invoke(this);
 
     public string? RequestContentType => Header(RequestHeaders, "Content-Type");
     public string? ResponseContentType => Header(ResponseHeaders, "Content-Type");

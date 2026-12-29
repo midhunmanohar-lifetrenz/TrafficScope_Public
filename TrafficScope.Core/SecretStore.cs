@@ -7,7 +7,9 @@ namespace TrafficScope.Core;
 /// <summary>Stores small secrets (the Postman API key): macOS Keychain, Windows DPAPI (current user).</summary>
 public static class SecretStore
 {
-    const string Service = "TrafficScope";
+    const string Service = "Tapline";
+    /// <summary>Keychain service before the rename. An entry found there is moved to the new one when it is read.</summary>
+    const string OldService = "TrafficScope";
 
     public static string? Get(string name)
     {
@@ -18,11 +20,34 @@ public static class SecretStore
                 var f = WinFile(name);
                 return File.Exists(f) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(f), null, DataProtectionScope.CurrentUser)) : null;
             }
-            var (code, output) = Run("find-generic-password", "-s", Service, "-a", name, "-w");
-            return code == 0 ? output.TrimEnd('\n', '\r') : null;
+            return GetOrMove(service => Find(service, name), value => SetMac(name, value), () => Run("delete-generic-password", "-s", OldService, "-a", name));
         }
         catch { return null; }
     }
+
+    /// <summary>The new entry, else the old one: written to the new place, read back, and only then deleted from the old place.</summary>
+    internal static string? GetOrMove(Func<string, string?> find, Func<string, bool> save, Action deleteOld)
+    {
+        if (find(Service) is { } value) return value;
+        if (find(OldService) is not { } old) return null;
+        try { if (save(old) && find(Service) == old) deleteOld(); }
+        catch (IOException) { }   // could not be read back: the old entry stays
+        return old;
+    }
+
+    static string? Find(string service, string name)
+    {
+        var (code, output) = Run("find-generic-password", "-s", service, "-a", name, "-w");
+        return Found(code, output);
+    }
+
+    /// <summary>Null only when there is no such entry (44). A locked keychain or a cancelled prompt is an error, so an old value never replaces a newer one.</summary>
+    internal static string? Found(int code, string output) => code switch
+    {
+        0 => output.TrimEnd('\n', '\r'),
+        44 => null,
+        _ => throw new IOException($"The keychain could not be read ({code})."),
+    };
 
     public static bool Set(string name, string value)
     {
@@ -33,11 +58,22 @@ public static class SecretStore
                 File.WriteAllBytes(WinFile(name), ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
                 return true;
             }
+            if (!SetMac(name, value)) return false;
+            Run("delete-generic-password", "-s", OldService, "-a", name);   // an old value must not outlive the new one
+            return true;
+        }
+        catch { return false; }
+    }
+
+    static bool SetMac(string name, string value)
+    {
+        try
+        {
             // Pass the secret on stdin, not as a command-line argument: arguments are visible to other
             // programs (ps) while the command runs. Unusual characters fall back to the argument form.
             if (StdinSafe.IsMatch(value) && StdinSafe.IsMatch(name))
-                return RunStdin($"add-generic-password -U -s {Service} -a {name} -l \"TrafficScope {name}\" -w {value}\n") == 0;
-            return Run("add-generic-password", "-U", "-s", Service, "-a", name, "-l", "TrafficScope " + name, "-w", value).Code == 0;
+                return RunStdin($"add-generic-password -U -s {Service} -a {name} -l \"Tapline {name}\" -w {value}\n") == 0;
+            return Run("add-generic-password", "-U", "-s", Service, "-a", name, "-l", "Tapline " + name, "-w", value).Code == 0;
         }
         catch { return false; }
     }
@@ -47,7 +83,7 @@ public static class SecretStore
         try
         {
             if (OperatingSystem.IsWindows()) { File.Delete(WinFile(name)); return; }
-            Run("delete-generic-password", "-s", Service, "-a", name);
+            foreach (var service in new[] { Service, OldService }) Run("delete-generic-password", "-s", service, "-a", name);
         }
         catch { }
     }

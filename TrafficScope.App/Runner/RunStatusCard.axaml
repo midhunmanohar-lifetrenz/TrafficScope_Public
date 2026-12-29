@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.RunStatusCard" x:DataType="r:RunnerVm">
+  <UserControl.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunStyles.axaml" /></UserControl.Styles>
+  <Button x:Name="RunCardButton" Classes="runCard" Classes.attention="{Binding CardNeedsUser}" Command="{Binding OpenPageCommand}" ToolTip.Tip="Open the run" AutomationProperties.Name="{Binding CardTitle}">
+    <StackPanel Spacing="5">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Panel VerticalAlignment="Center">
+          <Ellipse Width="8" Height="8" Fill="{DynamicResource Ok}" IsVisible="{Binding CardIsActive}" />
+          <Ellipse Width="8" Height="8" Fill="{DynamicResource Danger}" IsVisible="{Binding CardNeedsUser}" />
+          <Ellipse Width="8" Height="8" Fill="{DynamicResource Muted}" IsVisible="{Binding CardIsDone}" />
+        </Panel>
+        <TextBlock x:Name="RunCardTitle" Text="{Binding CardTitle}" FontSize="12" FontWeight="SemiBold" />
+      </StackPanel>
+      <ProgressBar Classes="run" Height="4" MinHeight="4" Value="{Binding Session.Percent, FallbackValue=0}" Maximum="100" />
+      <TextBlock x:Name="RunCardText" Text="{Binding Session.CardText, FallbackValue=''}" Classes="caption" TextWrapping="Wrap" />
+      <TextBlock x:Name="RunCardCounts" Text="{Binding Session.CardCounts, FallbackValue=''}" Classes="caption" TextWrapping="Wrap" />
+    </StackPanel>
+  </Button>
+</UserControl>

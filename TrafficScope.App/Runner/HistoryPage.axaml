@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.HistoryPage" x:DataType="r:HistoryVm">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" />
+    <StyleInclude Source="avares://TrafficScope/Runner/RunStyles.axaml" />
+    <StyleInclude Source="avares://TrafficScope/Runner/ResultStyles.axaml" />
+  </UserControl.Styles>
+  <Panel>
+    <DockPanel IsVisible="{Binding ShowList}">
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Every run on this computer, with the result of each row" Classes="subtitle" TextTrimming="CharacterEllipsis" /></StackPanel>
+        <Button x:Name="RefreshHistoryButton" Grid.Column="1" Classes="secondary small" Content="Refresh" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
+      </Grid>
+      <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding HasError}" Margin="0,0,0,8"><TextBlock x:Name="HistoryErrors" Text="{Binding ErrorText}" TextWrapping="Wrap" FontSize="12" MaxLines="6" /></Border>
+      <Border DockPanel.Dock="Top" Classes="banner warning" IsVisible="{Binding HasUnfinished}" Margin="0,0,0,8"><TextBlock x:Name="UnfinishedText" Text="{Binding UnfinishedText}" TextWrapping="Wrap" FontSize="12" /></Border>
+      <Panel>
+        <Border Classes="card tight" ClipToBounds="True" IsVisible="{Binding !IsEmpty}" VerticalAlignment="Top"><ListBox x:Name="RunList" Classes="plain runs" Margin="0,0,0,-1" ItemsSource="{Binding Items}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Runs">
+          <ListBox.ItemTemplate><DataTemplate x:DataType="r:HistoryItemVm">
+            <Button Classes="run" Command="{Binding $parent[r:HistoryPage].((r:HistoryVm)DataContext).OpenRunCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding FullText}">
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="4">
+                <StackPanel Spacing="4">
+                  <DockPanel>
+                    <Border Classes="mark" IsVisible="{Binding IsProduction}" Margin="0,0,8,0"><TextBlock Text="PRODUCTION" /></Border>
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <DockPanel><TextBlock Text="{Binding Where}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Where}" Margin="0,0,14,0" />
+                  <TextBlock Text="{Binding What}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding What}" /></DockPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="{Binding AtText}" Classes="caption" HorizontalAlignment="Right" />
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                    <Border Classes="statusChip exists" IsVisible="{Binding IsRerun}"><TextBlock Text="Re-run" /></Border>
+                    <Border Classes="statusChip" Classes.unknown="{Binding IsUnfinished}" Classes.accent="{Binding IsRunning}"><TextBlock Text="{Binding StateText}" /></Border>
+                  </StackPanel>
+                </StackPanel>
+                <ItemsControl Grid.Row="1" Grid.ColumnSpan="2" ItemsSource="{Binding Counts}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="14" LineSpacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="r:CountPill">
+                    <Border Classes="statusChip plain" Classes.success="{Binding IsSuccess}" Classes.failed="{Binding IsFailed}" Classes.exists="{Binding IsExists}" Classes.unknown="{Binding IsUnknown}" Classes.notSent="{Binding IsNotSent}"><TextBlock Text="{Binding Text}" /></Border>
+                  </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </Button>
+          </DataTemplate></ListBox.ItemTemplate>
+        </ListBox></Border>
+        <StackPanel x:Name="NoRunsText" IsVisible="{Binding IsEmpty}" Classes="emptyState">
+          <Border Classes="emptyIcon"><Path Classes="strokeIcon" Data="{StaticResource NavHistoryIcon}" /></Border>
+          <TextBlock Text="No runs yet" Classes="cardTitle" HorizontalAlignment="Center" />
+          <TextBlock Text="Runs you start on the Runner page are kept here with the result of each row." Classes="muted" TextWrapping="Wrap" TextAlignment="Center" />
+        </StackPanel>
+      </Panel>
+    </DockPanel>
+    <ContentControl x:Name="OpenHost" Content="{Binding Open}" IsVisible="{Binding ShowOpen}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+      <ContentControl.ContentTemplate><DataTemplate x:DataType="r:HistoryRunVm"><r:HistoryRunView /></DataTemplate></ContentControl.ContentTemplate>
+    </ContentControl>
+    <Border IsVisible="{Binding IsOpening}" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="card" Padding="20,12"><TextBlock Text="Opening the run" /></Border>
+  </Panel>
+</UserControl>

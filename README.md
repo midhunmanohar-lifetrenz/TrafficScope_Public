@@ -1,15 +1,21 @@
-# TrafficScope 0.3
+# Tapline (formerly TrafficScope)
 
-Proxyman/Fiddler-style HTTP(S) inspector for macOS (Apple Silicon) and Windows x64, with **per-app capture**.
+![Tapline](docs/brand/tapline/tapline-lockup.png)
+
+Tapline (formerly TrafficScope) is a Proxyman/Fiddler-style HTTP(S) inspector for macOS (Apple Silicon) and Windows x64, with **per-app capture**.
 Plan and market research: [PLAN.md](PLAN.md). What to send people: [RELEASE-NOTES.md](RELEASE-NOTES.md).
 Version, company and product name live in `Directory.Build.props`.
 
+The app, its files and the release files are named Tapline. Only the Git repositories, the
+project files and the source names stay TrafficScope. On its first start Tapline renames the old settings folder and moves saved
+secrets; the old certificate is replaced by "Tapline Root CA", which has to be approved once. See [docs/rename-audit.md](docs/rename-audit.md).
+
 ## First run
-1. Open TrafficScope. If a yellow bar says "Set up once", press **Install certificate** and approve both prompts.
+1. Open Tapline. If a yellow bar says "Set up once", press **Install certificate** and approve both prompts.
    Recording is refused until the certificate is trusted, so your apps never see certificate errors.
 2. Switch on the apps to record (Running or Installed tab). Star apps to keep them as favourites.
 3. Press **Record**, use your app, press **Stop** (restores the system proxy).
-4. Optional (macOS): **Tools > Settings > Proxy permission > Don't ask for my password** installs `/etc/sudoers.d/trafficscope` (checked with visudo) allowing only the four `networksetup` proxy on/off commands, so Record and Stop stop asking for your password. **Remove permission** deletes it.
+4. Optional (macOS): **Tools > Settings > Proxy permission > Don't ask for my password** installs `/etc/sudoers.d/tapline` (checked with visudo) allowing only the four `networksetup` proxy on/off commands, so Record and Stop stop asking for your password. **Remove permission** deletes it.
 
 ## Features
 | Area | What you get |
@@ -26,9 +32,10 @@ Version, company and product name live in `Directory.Build.props`.
 ```
 export PATH=$HOME/.dotnet:$PATH
 dotnet test          # 80 tests (Postman API tested against a local fake): unit, live proxy integration (local server + curl), headless UI
-./publish.sh         # dist/TrafficScope-<ver>-macOS-AppleSilicon.dmg, -Windows-Setup.exe, -Windows-Portable.zip, SHA256SUMS
+./publish.sh         # dist/Tapline-<ver>-macOS-AppleSilicon.dmg, -Windows-Setup.exe, -Windows-Portable.zip, SHA256SUMS
 ```
-Stack: .NET 10, Avalonia 11, Titanium.Web.Proxy. Icons: `tools/IconGen`. Tests can use `TS_DATA_DIR` to avoid touching real settings.
+Stack: .NET 10, Avalonia 11, Titanium.Web.Proxy. Icons: `tools/TaplineIconGen` (the pre-rename TrafficScope icons: `tools/IconGen`). Tests can use `TS_DATA_DIR` to avoid touching real settings.
+Release builds are trimmed (about half the size). `publish.sh` runs the hidden self-test inside the built Mac app and stops if it fails; the release workflow does the same for the Windows exe. To check any published binary by hand: `Tapline --self-test <folder>` (exit code 0 = passed, details in `<folder>/selftest-result.json`; it uses its own data folder and never changes the system proxy, Keychain or trusted certificates).
 
 ## Known limits
 - Capture uses the **system proxy** plus process lookup. Apps that ignore the system proxy will not appear (OS-level capture is the planned next step).
@@ -39,13 +46,15 @@ Stack: .NET 10, Avalonia 11, Titanium.Web.Proxy. Icons: `tools/IconGen`. Tests c
 - Windows build is cross-compiled and has not been run on Windows. Mac app is ad-hoc signed, not notarized.
 
 ## Responsible use
-TrafficScope decrypts HTTPS by installing its own root certificate on your computer. Use it only on devices and traffic
+Tapline decrypts HTTPS by installing its own root certificate on your computer. Use it only on devices and traffic
 you own or are authorised to inspect. Recorded traffic stays on your machine; only **Send to Postman** uploads a request,
-to your own Postman workspace. Remove the certificate when you no longer need it (Windows uninstaller offers this; on
-macOS delete "TrafficScope Root CA" in Keychain Access).
+to your own Postman workspace. Remove the certificate when you no longer need it (Windows uninstaller offers this; it keeps
+the record of rows already sent unless you also say Yes to deleting it; on
+macOS delete "Tapline Root CA" in Keychain Access).
 
 ## Third-party components
-.NET (MIT), Avalonia (MIT), Titanium.Web.Proxy (MIT), CommunityToolkit.Mvvm (MIT), SkiaSharp (MIT, icon tool only).
+.NET (MIT), Avalonia (MIT), Titanium.Web.Proxy (MIT), CommunityToolkit.Mvvm (MIT), SkiaSharp (MIT, icon tool only),
+the Inter typeface (SIL Open Font License 1.1, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
 
 ## License
 MIT, see [LICENSE](LICENSE).

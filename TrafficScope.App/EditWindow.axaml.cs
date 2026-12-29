@@ -21,7 +21,7 @@ public partial class EditWindow : Window
         {
             case EditMode.Compose:
                 PrimaryButton.Content = "Send"; SecondaryButton.Content = "Cancel";
-                Hint.Text = "Sent directly from TrafficScope. The result appears in the list as Resent.";
+                Hint.Text = "Sent directly from Tapline. The result appears in the list as Resent.";
                 break;
             case EditMode.BreakRequest:
                 PrimaryButton.Content = "Continue"; SecondaryButton.Content = "Cancel request";

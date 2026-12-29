@@ -92,7 +92,7 @@ public static class JwtDecoder
     static string Pretty(string json)
     {
         using var d = JsonDocument.Parse(json);
-        return JsonSerializer.Serialize(d.RootElement, new JsonSerializerOptions { WriteIndented = true });
+        return CoreJson.Indent(d.RootElement);
     }
 }
 
@@ -179,31 +179,59 @@ public static class FlowFilter
         _ => true
     };
 
-    public static bool MatchesText(Flow f, string q)
+    public static bool MatchesText(Flow f, string q) => CompileText(q)(f);
+
+    /// <summary>
+    /// The search box as a test prepared once per search (trimmed text, status number, body needle), so filtering
+    /// thousands of requests does not redo that work for each one. Same result as <see cref="MatchesText"/>.
+    /// </summary>
+    public static Func<Flow, bool> CompileText(string q)
     {
         q = q.Trim();
-        if (q.Length == 0) return true;
-        return f.Url.Contains(q, StringComparison.OrdinalIgnoreCase) || f.AppName.Contains(q, StringComparison.OrdinalIgnoreCase)
-            || (f.StatusCode?.ToString() ?? "").Equals(q) || f.Method.Equals(q, StringComparison.OrdinalIgnoreCase)
-            || BodyContains(f.RequestContentType, f.RequestBody, q) || BodyContains(f.ResponseContentType, f.ResponseBody, q);
+        if (q.Length == 0) return _ => true;
+        var ascii = !q.Any(c => c > 127);
+        byte[]? needle = null;
+        if (ascii)
+        {
+            needle = new byte[q.Length];
+            for (var i = 0; i < q.Length; i++) needle[i] = (byte)char.ToLowerInvariant(q[i]);
+        }
+        return f => f.Url.Contains(q, StringComparison.OrdinalIgnoreCase) || f.AppName.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || (f.StatusCode is { } s && StatusEquals(s, q)) || f.Method.Equals(q, StringComparison.OrdinalIgnoreCase)
+            || BodyContains(f.RequestContentType, f.RequestBody, q, needle) || BodyContains(f.ResponseContentType, f.ResponseBody, q, needle);
+    }
+
+    /// <summary>Same as <c>status.ToString() == q</c> without making a string per request.</summary>
+    static bool StatusEquals(int status, string q)
+    {
+        Span<char> buf = stackalloc char[11];
+        return status.TryFormat(buf, out var n, default, System.Globalization.CultureInfo.CurrentCulture) && buf[..n].SequenceEqual(q);
     }
 
     /// <summary>
     /// Searches a body without turning it into a string first (that made every keystroke slow with large
     /// responses). Plain-letter searches scan the bytes directly, ignoring case.
     /// </summary>
-    public static bool BodyContains(string? contentType, byte[]? body, string q)
+    public static bool BodyContains(string? contentType, byte[]? body, string q) => BodyContains(contentType, body, q, null);
+
+    static bool BodyContains(string? contentType, byte[]? body, string q, byte[]? lowerNeedle)
     {
         if (body is not { Length: > 0 } || q.Length == 0 || !Formatting.IsText(contentType, body)) return false;
         if (q.Any(c => c > 127)) return System.Text.Encoding.UTF8.GetString(body).Contains(q, StringComparison.OrdinalIgnoreCase);
-        Span<byte> needle = q.Length <= 256 ? stackalloc byte[q.Length] : new byte[q.Length];
-        for (var i = 0; i < q.Length; i++) needle[i] = (byte)char.ToLowerInvariant(q[i]);
+        Span<byte> local = q.Length <= 256 ? stackalloc byte[q.Length] : new byte[q.Length];
+        if (lowerNeedle != null) lowerNeedle.CopyTo(local);
+        else for (var i = 0; i < q.Length; i++) local[i] = (byte)char.ToLowerInvariant(q[i]);
+        ReadOnlySpan<byte> needle = local;
         var first = needle[0]; var firstUpper = (byte)char.ToUpperInvariant((char)first);
         var last = body.Length - needle.Length;
-        for (var i = 0; i <= last; i++)
+        var span = body.AsSpan();
+        var i0 = 0;
+        while (i0 <= last)
         {
-            var b = body[i];
-            if (b != first && b != firstUpper) continue;
+            // Vectorised jump to the next possible start (either case of the first letter).
+            var hit = span.Slice(i0, last - i0 + 1).IndexOfAny(first, firstUpper);
+            if (hit < 0) return false;
+            var i = i0 + hit;
             var j = 1;
             for (; j < needle.Length; j++)
             {
@@ -212,6 +240,7 @@ public static class FlowFilter
                 if (c != needle[j]) break;
             }
             if (j == needle.Length) return true;
+            i0 = i + 1;
         }
         return false;
     }

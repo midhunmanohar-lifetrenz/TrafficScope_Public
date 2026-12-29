@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.VariablesEditor" x:DataType="r:VariableListVm">
+  <UserControl.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" /></UserControl.Styles>
+  <StackPanel>
+    <TextBlock Text="{Binding EmptyText}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsEmpty}" Margin="0,0,0,10" />
+    <ItemsControl ItemsSource="{Binding Rows}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="r:VariableRowVm">
+          <Border Classes="varCard">
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="Auto,2*,6,3*,Auto">
+                <CheckBox IsChecked="{Binding Enabled}" MinWidth="0" Margin="0,0,6,0" ToolTip.Tip="Use this variable" AutomationProperties.Name="{Binding Key, StringFormat='Use {0}'}" />
+                <TextBox Grid.Column="1" Classes="code" Text="{Binding Key}" Watermark="name" AutomationProperties.Name="Variable name" />
+                <TextBox Grid.Column="3" Classes="code" Text="{Binding Value}" Watermark="{Binding ValueHint}" PasswordChar="{Binding MaskChar}" AutomationProperties.Name="{Binding Key, StringFormat='Value of {0}'}" />
+                <Button Grid.Column="4" Classes="icon" Command="{Binding RemoveCommand}" Margin="4,0,0,0" ToolTip.Tip="Remove" AutomationProperties.Name="{Binding RemoveName}"><Path Data="M6,6 L18,18 M18,6 L6,18" Classes="glyph" Width="9" Height="9" /></Button>
+              </Grid>
+              <WrapPanel ItemSpacing="12" LineSpacing="4">
+                <CheckBox Content="Secret" IsChecked="{Binding Secret}" MinWidth="0" FontSize="12" ToolTip.Tip="Keep the value in this computer's secure store and hide it everywhere" />
+                <CheckBox Content="Required" IsChecked="{Binding Required}" MinWidth="0" FontSize="12" ToolTip.Tip="A row without a value is not sent" />
+                <ComboBox ItemsSource="{Binding TypeChoices}" SelectedItem="{Binding Type}" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding Key, StringFormat='Type of {0}'}" />
+                <ComboBox ItemsSource="{Binding EmptyOptions}" SelectedItem="{Binding EmptyChoice}" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding Key, StringFormat='When {0} is empty'}" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Button x:Name="AddVariableButton" Classes="secondary small" Content="Add variable" Command="{Binding AddCommand}" HorizontalAlignment="Left" />
+  </StackPanel>
+</UserControl>

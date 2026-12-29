@@ -6,7 +6,17 @@ namespace TrafficScope.Core;
 
 public static class HarExporter
 {
-    public static string Build(IEnumerable<Flow> flows, bool mask)
+    public static string Build(IEnumerable<Flow> flows, bool mask) =>
+        BuildNode(flows, mask).ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+
+    /// <summary>Writes the same HAR as <see cref="Build"/> to a stream (UTF-8, no byte order mark), without one big string.</summary>
+    public static void Write(IEnumerable<Flow> flows, bool mask, Stream output)
+    {
+        using var w = new Utf8JsonWriter(output, new JsonWriterOptions { Indented = true });
+        BuildNode(flows, mask).WriteTo(w);
+    }
+
+    static JsonObject BuildNode(IEnumerable<Flow> flows, bool mask)
     {
         var entries = new JsonArray();
         foreach (var f in flows.Where(f => !f.IsTunnel))
@@ -35,7 +45,7 @@ public static class HarExporter
                 if (b64) content["encoding"] = "base64";
             }
             var ms = f.Duration?.TotalMilliseconds ?? 0;
-            entries.Add(new JsonObject
+            entries.Add((JsonNode)new JsonObject
             {
                 ["startedDateTime"] = f.StartedAt.ToUniversalTime().ToString("o"),
                 ["time"] = ms,
@@ -60,11 +70,11 @@ public static class HarExporter
             ["log"] = new JsonObject
             {
                 ["version"] = "1.2",
-                ["creator"] = new JsonObject { ["name"] = "TrafficScope", ["version"] = AppInfo.Version },
+                ["creator"] = new JsonObject { ["name"] = "Tapline", ["version"] = AppInfo.Version },
                 ["entries"] = entries,
             }
         };
-        return har.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        return har;
     }
 
     static string BodyString(string? ct, byte[] body, out bool base64)

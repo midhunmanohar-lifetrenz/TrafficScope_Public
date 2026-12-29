@@ -1,6 +1,4 @@
-using System.Net.Http.Headers;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace TrafficScope.Core;
@@ -9,7 +7,7 @@ public sealed record PostmanWorkspace(string Id, string Name, string Type);
 public sealed record PostmanResult(bool Ok, string Message, string? CollectionUid = null, string? RequestName = null);
 
 /// <summary>Saves captured requests into a Postman collection through the official Postman API.</summary>
-public sealed class PostmanClient
+public sealed class PostmanClient : IDisposable
 {
     public const string SchemaV21 = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
     static readonly HashSet<string> SkipHeaders = new(StringComparer.OrdinalIgnoreCase)
@@ -21,12 +19,14 @@ public sealed class PostmanClient
     public PostmanClient(string apiKey, string baseUrl = "https://api.getpostman.com", HttpMessageHandler? handler = null)
     {
         _apiKey = apiKey.Trim();
-        _http = handler == null ? new HttpClient() : new HttpClient(handler);
+        _http = handler == null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);   // a passed handler stays the caller's
         _http.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
         _http.Timeout = TimeSpan.FromSeconds(30);
         _http.DefaultRequestHeaders.Add("X-Api-Key", _apiKey);
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("TrafficScope/" + AppInfo.Version);
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Tapline/" + AppInfo.Version);
     }
+
+    public void Dispose() => _http.Dispose();
 
     async Task<JsonNode> Send(HttpMethod method, string path, JsonNode? body = null)
     {
@@ -69,7 +69,7 @@ public sealed class PostmanClient
         {
             ["collection"] = new JsonObject
             {
-                ["info"] = new JsonObject { ["name"] = name, ["description"] = "Requests sent from TrafficScope.", ["schema"] = SchemaV21 },
+                ["info"] = new JsonObject { ["name"] = name, ["description"] = "Requests sent from Tapline.", ["schema"] = SchemaV21 },
                 ["item"] = new JsonArray(),
             }
         });
@@ -108,7 +108,7 @@ public sealed class PostmanClient
     {
         var headers = new JsonArray();
         foreach (var h in Redactor.Apply(f.RequestHeaders, mask))
-            if (!SkipHeaders.Contains(h.Key)) headers.Add(new JsonObject { ["key"] = h.Key, ["value"] = h.Value, ["type"] = "text" });
+            if (!SkipHeaders.Contains(h.Key)) headers.Add((JsonNode)new JsonObject { ["key"] = h.Key, ["value"] = h.Value, ["type"] = "text" });
         var request = new JsonObject
         {
             ["method"] = f.Method,

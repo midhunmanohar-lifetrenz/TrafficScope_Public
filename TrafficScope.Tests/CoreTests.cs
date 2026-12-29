@@ -1,5 +1,4 @@
 using TrafficScope.Core;
-using Xunit;
 
 namespace TrafficScope.Tests;
 
@@ -55,7 +54,7 @@ public class CoreTests
     }
 
     [Fact]
-    public void LiveCaptureAttributesTrafficToSelectedApp()
+    public async Task LiveCaptureAttributesTrafficToSelectedApp()
     {
         if (!OperatingSystem.IsMacOS()) return;
         var dir = Path.Combine(Path.GetTempPath(), "ts-live-" + Guid.NewGuid().ToString("N")[..6]);
@@ -66,8 +65,8 @@ public class CoreTests
         e.FlowUpdated += f => done.TrySetResult(f);
         e.BeginCapture(new[] { "/usr/bin/curl" });
         var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/bin/curl", $"-s -o /dev/null -x http://127.0.0.1:{e.Port} http://example.com/") { UseShellExecute = false })!;
-        Assert.True(done.Task.Wait(TimeSpan.FromSeconds(20)), "no flow captured");
-        var flow = done.Task.Result;
+        Assert.True(await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(20))) == done.Task, "no flow captured");
+        var flow = await done.Task;
         Assert.Equal("curl", flow.AppName);
         Assert.Equal(200, flow.StatusCode);
         Assert.NotNull(flow.ResponseBody);

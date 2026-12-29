@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.EnvironmentsWindow" x:DataType="r:EnvironmentsVm"
+        Title="Environments" Width="860" Height="640" MinWidth="680" MinHeight="480" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" /></Window.Styles>
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Classes="windowHead">
+      <TextBlock Text="Environments" Classes="windowTitle" />
+      <TextBlock Text="A set of variables for one system, for example UAT or production." Classes="subtitle" TextWrapping="Wrap" />
+    </StackPanel>
+    <Border DockPanel.Dock="Bottom" Classes="windowFoot"><Grid ColumnDefinitions="*,Auto">
+      <TextBlock x:Name="MessageText" Text="{Binding Message}" Classes="caption" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="CloseButton" Classes="secondary" Content="Close" IsCancel="True" Click="OnClose" />
+        <Button x:Name="SaveButton" Classes="primary" Content="Save" Command="{Binding SaveCommand}" MinWidth="80" />
+      </StackPanel>
+    </Grid></Border>
+    <Grid ColumnDefinitions="210,8,*" Margin="16,0,16,12">
+      <Border Classes="card" Padding="8"><DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+          <Button x:Name="NewButton" Classes="secondary small" Content="New" Command="{Binding AddCommand}" />
+          <Button x:Name="DeleteButton" Classes="secondary small" Content="Delete" Command="{Binding DeleteCommand}" IsEnabled="{Binding HasSelected}" />
+        </StackPanel>
+        <ListBox x:Name="List" Classes="rows" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"><ListBox.ItemTemplate><DataTemplate x:DataType="r:EnvironmentEditVm">
+          <DockPanel><Border DockPanel.Dock="Right" Classes="statusChip failed" IsVisible="{Binding IsProduction}" VerticalAlignment="Center"><TextBlock Text="PROD" FontSize="11" /></Border>
+            <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" /></DockPanel>
+        </DataTemplate></ListBox.ItemTemplate></ListBox>
+      </DockPanel></Border>
+      <Panel Grid.Column="2">
+        <Border Classes="card" IsVisible="{Binding NoneSelected}"><TextBlock Text="No environments yet. Press New to make one." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+        <Border Classes="card" IsVisible="{Binding HasSelected}">
+          <ContentControl x:Name="EditHost" Content="{Binding Selected}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </Border>
+      </Panel>
+    </Grid>
+  </DockPanel>
+</Window>

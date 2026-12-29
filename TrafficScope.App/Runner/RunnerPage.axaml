@@ -1,0 +1,8 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.RunnerPage" x:DataType="r:RunnerVm">
+  <Panel>
+    <r:RunSetupView x:Name="SetupView" DataContext="{Binding Setup}" IsVisible="{Binding $parent[r:RunnerPage].((r:RunnerVm)DataContext).ShowSetup}" />
+    <ContentControl x:Name="LiveHost" Content="{Binding Session}" IsVisible="{Binding ShowSession}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+      <ContentControl.ContentTemplate><DataTemplate x:DataType="r:RunSessionVm"><r:RunLiveView /></DataTemplate></ContentControl.ContentTemplate>
+    </ContentControl>
+  </Panel>
+</UserControl>

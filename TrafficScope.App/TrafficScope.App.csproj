@@ -8,7 +8,7 @@
     <RootNamespace>TrafficScope</RootNamespace>
     <AssemblyName>TrafficScope</AssemblyName>
     <ApplicationIcon>Resources\AppIcon.ico</ApplicationIcon>
-    <AssemblyTitle>TrafficScope</AssemblyTitle>
+    <AssemblyTitle>Tapline</AssemblyTitle>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -16,6 +16,8 @@
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <!-- the Inter typeface: the app looks the same on every computer (the Mac system font cannot be used: Avalonia mixes up its weights) -->
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.9" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
@@ -25,6 +27,44 @@
     <ProjectReference Include="..\TrafficScope.Core\TrafficScope.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <AvaloniaResource Include="Resources\**" />
+    <!-- Only the PNG is loaded at run time (avares://TrafficScope/Resources/AppIcon.png). The .ico is the Windows exe
+         icon (ApplicationIcon) and the .icns goes into the Mac bundle (publish.sh); embedding them only added size. -->
+    <AvaloniaResource Include="Resources\AppIcon.png" />
+  </ItemGroup>
+
+  <!--
+    Trimmed release (publish.sh passes PublishTrimmed=true). Everything is trimmed except the assemblies rooted below,
+    which are kept whole: our own code (view models are reached by Avalonia and the DataGrid through bindings and
+    property paths) and the proxy library, whose own code is not trim-annotated. The hidden self-test
+    (see SelfTest.cs) proves a published build works; publish.sh and the release workflow run it.
+  -->
+  <PropertyGroup Condition="'$(PublishTrimmed)' == 'true'">
+    <TrimMode Condition="'$(TrimMode)' == ''">full</TrimMode>
+    <!-- Runtime parts a shipped build never uses: EventSource tracing (dotnet-trace/counters), attaching a debugger,
+         hot reload, HTTP activity (distributed tracing) headers, XML resolving over the network, nullability reflection.
+         Exception messages and stack traces are kept as they are (no UseSystemResourceKeys, StackTraceSupport stays on). -->
+    <EventSourceSupport>false</EventSourceSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
+    <NullabilityInfoContextSupport>false</NullabilityInfoContextSupport>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishTrimmed)' == 'true'">
+    <TrimmerRootAssembly Include="TrafficScope" />
+    <TrimmerRootAssembly Include="TrafficScope.Core" />
+    <TrimmerRootAssembly Include="Avalonia.Fonts.Inter" />
+    <TrimmerRootAssembly Include="Titanium.Web.Proxy" />
+    <TrimmerRootAssembly Include="Titanium.Web.Proxy.Abstractions" />
+  </ItemGroup>
+  <!-- Trimming switches built-in COM off by default; keep it as in the untrimmed app (Windows). -->
+  <PropertyGroup Condition="'$(PublishTrimmed)' == 'true' and $(RuntimeIdentifier.StartsWith('win'))">
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+  <!-- Windows only: app icons are read with System.Drawing (AppIcons.cs), which is not trim-annotated. -->
+  <ItemGroup Condition="'$(PublishTrimmed)' == 'true' and $(RuntimeIdentifier.StartsWith('win'))">
+    <TrimmerRootAssembly Include="System.Drawing.Common" />
+    <TrimmerRootAssembly Include="System.Private.Windows.Core" />
+    <TrimmerRootAssembly Include="System.Private.Windows.GdiPlus" />
   </ItemGroup>
 </Project>

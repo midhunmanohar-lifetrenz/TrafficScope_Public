@@ -22,7 +22,6 @@ public partial class AppItemVm : ObservableObject
     public bool IsRunning { get; }
     public string Subtitle => IsRunning ? "Running" : "Not running";
     public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : "?";
-    public IBrush AvatarBrush => Palette.Avatar(Name);
     [ObservableProperty] Bitmap? _icon;
     [ObservableProperty] int _count;
     public bool HasIcon => Icon != null;
@@ -34,8 +33,6 @@ public partial class AppItemVm : ObservableObject
     [ObservableProperty] bool _isFavorite;
 
     partial void OnIsSelectedChanged(bool value) => _selectionChanged(this);
-    public string StarGlyph => IsFavorite ? "★" : "☆";
-    partial void OnIsFavoriteChanged(bool value) => OnPropertyChanged(nameof(StarGlyph));
 
     [RelayCommand] void ToggleFavorite() => _favoriteToggled(this);
 }

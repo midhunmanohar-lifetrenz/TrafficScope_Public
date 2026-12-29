@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:r="using:TrafficScope.Runner" x:Class="TrafficScope.Runner.CollectionsPage" x:DataType="r:CollectionsVm">
+  <UserControl.Styles><StyleInclude Source="avares://TrafficScope/Runner/RunnerStyles.axaml" /></UserControl.Styles>
+  <DockPanel>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock Text="Saved requests with variables" Classes="subtitle" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Border x:Name="EnvironmentPill" Classes="envPill" Classes.production="{Binding IsProduction}">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <TextBlock Classes="envLabel" Text="PRODUCTION" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" IsVisible="{Binding IsProduction}" />
+            <TextBlock Classes="envLabel" x:Name="EnvironmentLabel" Text="Environment" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" IsVisible="{Binding !IsProduction}" />
+            <ComboBox x:Name="EnvironmentBox" ItemsSource="{Binding EnvironmentChoices}" SelectedItem="{Binding Environment}" MaxWidth="190" AutomationProperties.Name="Environment" />
+          </StackPanel>
+        </Border>
+        <Button x:Name="EnvironmentsButton" Classes="secondary small" Content="Edit" Command="{Binding EditEnvironmentsCommand}" ToolTip.Tip="Create and edit environments" AutomationProperties.Name="Edit environments" />
+        <Button x:Name="ImportButton" Classes="secondary small" Content="Import" Command="{Binding ImportCommand}" ToolTip.Tip="Import a Postman v2.1 collection or environment" />
+        <Button x:Name="ExportButton" Classes="secondary small" Content="Export" Command="{Binding ExportCommand}" ToolTip.Tip="Export the selected collection as a Postman v2.1 file" />
+      </StackPanel>
+    </Grid>
+    <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding HasLoadErrors}" Margin="0,0,0,12"><TextBlock x:Name="LoadErrors" Text="{Binding LoadErrorText}" TextWrapping="Wrap" FontSize="12" MaxLines="6" /></Border>
+    <Grid x:Name="Columns">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="200" MaxWidth="290" /><ColumnDefinition Width="8" /><ColumnDefinition Width="9*" /></Grid.ColumnDefinitions>
+      <Border Classes="card" Padding="8">
+        <DockPanel>
+          <Button x:Name="NewCollectionButton" DockPanel.Dock="Top" Classes="secondary small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="New collection" Command="{Binding NewCollectionCommand}" Margin="0,0,0,8" />
+          <ListBox x:Name="Tree" Classes="rows tree" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutomationProperties.Name="Collections"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate><DataTemplate x:DataType="r:TreeRowVm">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="{Binding Indent}" Background="Transparent" AutomationProperties.Name="{Binding FullText}" ToolTip.Tip="{Binding Name}">
+                <Button Classes="icon" Command="{Binding ToggleCommand}" IsVisible="{Binding HasChildren}" Margin="0,0,2,0" AutomationProperties.Name="{Binding ToggleName}"><Panel>
+                  <Path Classes="chevron" Width="5.5" Height="9" Data="M9,6 L15,12 L9,18" IsVisible="{Binding ShowClosed}" /><Path Classes="chevron" Width="9" Height="5.5" Data="M6,9 L12,15 L18,9" IsVisible="{Binding ShowOpened}" /></Panel></Button>
+                <Panel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,7,0">
+                  <Path Classes="glyph" Data="{StaticResource NavCollectionsIcon}" IsVisible="{Binding IsCollection}" />
+                  <Path Classes="glyph" Data="{StaticResource FolderIcon}" IsVisible="{Binding IsFolder}" />
+                  <Border Classes="method" Classes.get="{Binding IsGet}" Classes.post="{Binding IsPost}" Classes.put="{Binding IsPut}" Classes.patch="{Binding IsPatch}" Classes.del="{Binding IsDelete}" IsVisible="{Binding IsRequest}"><TextBlock Text="{Binding MethodText}" /></Border>
+                </Panel>
+                <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13" />
+                <Button Grid.Column="3" Classes="icon treeMore overflow" Click="OnMore" AutomationProperties.Name="{Binding MoreName}"><Path Data="{StaticResource MoreIcon}" /></Button>
+              </Grid>
+            </DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+      <Panel Grid.Column="2">
+        <Border x:Name="EmptyCard" Classes="card" Padding="24" IsVisible="{Binding ShowEmpty}"><StackPanel Classes="emptyState">
+          <Border Classes="emptyIcon"><Path Classes="strokeIcon" Data="{StaticResource NavCollectionsIcon}" /></Border>
+          <TextBlock Text="No collections yet" Classes="cardTitle" HorizontalAlignment="Center" />
+          <TextBlock Text="Import a Postman collection, make a new one, or pick a request on the Capture page and press Add to collection." Classes="muted" TextWrapping="Wrap" TextAlignment="Center" />
+        </StackPanel></Border>
+        <Border Classes="card" Padding="24" IsVisible="{Binding ShowPickHint}"><TextBlock Text="Select a collection, a folder or a request." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" /></Border>
+        <DockPanel IsVisible="{Binding HasEditor}">
+          <Grid DockPanel.Dock="Bottom" Margin="0,8,0,0" ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="NoEnvironmentHint" Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center" Margin="2,0,12,0" MaxLines="3"
+                       Text="{Binding EnvironmentHint}" IsVisible="{Binding HasEnvironmentHint}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button x:Name="DiscardButton" Classes="ghost" Content="Discard" Command="{Binding DiscardCommand}" IsVisible="{Binding Editor.IsDirty, FallbackValue=False}" />
+              <Button x:Name="SaveButton" Classes="secondary" Content="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding Editor.IsDirty, FallbackValue=False}" />
+              <Button x:Name="RunButton" Classes="primary" Content="Run with data file" Command="{Binding RunWithDataFileCommand}" IsVisible="{Binding HasRequest}" />
+            </StackPanel>
+          </Grid>
+          <ContentControl x:Name="EditorHost" Content="{Binding Editor}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </DockPanel>
+      </Panel>
+    </Grid>
+  </DockPanel>
+</UserControl>

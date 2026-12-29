@@ -1,4 +1,4 @@
-# TrafficScope: plan and design (working name)
+# Tapline (formerly TrafficScope): plan and design
 
 A Fiddler/Proxyman-class HTTP(S) debugging proxy for macOS and Windows, with first-class **per-application capture**: pick one or more running/installed apps, and only their traffic is recorded.
 

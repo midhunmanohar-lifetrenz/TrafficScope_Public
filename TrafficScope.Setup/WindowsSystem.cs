@@ -9,7 +9,7 @@ public sealed class WindowsSystem : ISystem
 {
     const string UninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 
-    public bool IsAppRunning() => Process.GetProcessesByName("TrafficScope").Length > 0;
+    public bool IsAppRunning() => Installer.ProcessNames.Any(n => Process.GetProcessesByName(n).Length > 0);
 
     public void CreateShortcut(string linkPath, string target, string workingDir, string description)
     {
@@ -74,11 +74,11 @@ public sealed class WindowsSystem : ISystem
 
 static class Dialog
 {
-    public const uint Ok = 0x0, YesNo = 0x4, RetryCancel = 0x5, Info = 0x40, Question = 0x20, Warning = 0x30, Error = 0x10;
+    public const uint Ok = 0x0, YesNo = 0x4, RetryCancel = 0x5, Info = 0x40, Question = 0x20, Warning = 0x30, Error = 0x10, DefaultSecond = 0x100;
     public const int IdYes = 6, IdRetry = 4;
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
-    public static int Show(string text, uint type) => MessageBoxW(IntPtr.Zero, text, "TrafficScope Setup", type | 0x00010000 /* foreground */);
+    public static int Show(string text, uint type) => MessageBoxW(IntPtr.Zero, text, "Tapline Setup", type | 0x00010000 /* foreground */);
 }

@@ -54,7 +54,8 @@ public static class AppIcons
 
     static bool WinIcon(string path, string png)
     {
-        if (!OperatingSystem.IsWindows()) return false;
+        // System.Drawing's icon APIs need Windows 7 (6.1) or later; .NET 10 itself needs Windows 10.
+        if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1)) return false;
         var exe = File.Exists(path) ? path : Directory.Exists(path) ? Directory.EnumerateFiles(path, "*.exe").FirstOrDefault() : null;
         if (exe == null) return false;
         using var icon = System.Drawing.Icon.ExtractAssociatedIcon(exe);
